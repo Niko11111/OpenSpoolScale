@@ -31,14 +31,16 @@ enum LabelPrinterModel : uint8_t {
   LP_MODEL_M110S = 9,         // the M110's bytes, a row as wide as the label
   LP_MODEL_NIIMBOT_D110 = 10, // NIIMBOT D110 and D110 M: 12 mm tape, 96 dots, the label turned
   LP_MODEL_PM241 = 11,        // Phomemo PM241-BT and PM245-BT, 4 x 6 inch shipping label printers, TSPL
-  LP_MODEL_NIIMBOT_B1PRO = 12 // NIIMBOT B1 Pro, 300 dpi, direct thermal, the V4 print task
+  LP_MODEL_NIIMBOT_B1PRO = 12, // NIIMBOT B1 Pro, 300 dpi, direct thermal, the V4 print task
+  LP_MODEL_BRADY_M511 = 13
 };
 
 // Which bytes a model takes. Phomemo's two preambles share one write-only
 // transport; a NIIMBOT talks back and gets a driver of its own.
 enum LabelPrinterProtocol : uint8_t {
   LP_PROTO_PHOMEMO_M220 = 0, LP_PROTO_PHOMEMO_M110 = 1, LP_PROTO_NIIMBOT = 2,
-  LP_PROTO_TSPL = 3           // text commands, see services/tspl_printer.h
+  LP_PROTO_TSPL = 3,          // text commands, see services/tspl_printer.h
+  LP_PROTO_BRADY = 4
 };
 
 struct LabelPrinterProfile {
@@ -106,7 +108,18 @@ enum LabelPrintResult : uint8_t {
   LP_MODEL_MISMATCH,    // a known printer, but not of the picked class
   LP_MODEL_UNKNOWN,     // an id the table does not have; it is in the log
   LP_SERVER_LABEL,      // the server did not draw the chosen preset; why is in the log
+  LP_QR_NO_FIT,         // reserved for a device-side QR refusal; layout omission is not an error
+  LP_BRADY_CONNECT,     // M511 session unavailable; check/wake the printer
 };
+
+struct LabelPrinterObservedStatus {
+  LabelPrintResult result = LP_NO_PRINTER;
+  char part[16]{};
+};
+// Last observation only, never an assertion of a current BLE connection.
+LabelPrinterObservedStatus labelPrinterObservedStatus(const LabelPrinterConfig& config);
+void labelPrinterRefreshStatus(const LabelPrinterConfig& config);
+void labelPrinterInvalidateStatus();
 
 const LabelPrinterProfile& labelPrinterProfile(LabelPrinterModel model);
 
@@ -127,6 +140,8 @@ uint16_t labelPrinterDotsForMm(LabelPrinterModel model, uint16_t mm);
 // The print row for this model and label width: the head's base width or
 // the label, whichever is wider, rounded up to whole bytes, capped at the head.
 uint16_t labelPrinterRasterWidth(LabelPrinterModel model, uint16_t media_width_mm);
+// Continuous Brady stock uses measured nominal feed conversion, not head dpi.
+uint16_t labelPrinterRasterHeight(LabelPrinterModel model, uint16_t length_mm);
 // The label's dots across the head, never more than the print row: a roll
 // wider than the head prints the head's width of it.
 uint16_t labelPrinterContentWidth(LabelPrinterModel model, uint16_t media_width_mm);

@@ -15,7 +15,10 @@ void webPrinterModelOptions(String& h, const LabelPrinterConfig& c) {
     if (c.model == m) h += F(" selected");
     h += F(">");
     h += p.brand; h += ' '; h += p.name;
-    if (p.experimental) { h += ' '; h += T(STR_PRN_EXPERIMENTAL); }
+    if (p.experimental) {
+      h += ' ';
+      h += T(m == LP_MODEL_BRADY_M511 ? STR_PRN_TAG_EXPERIMENTAL : STR_PRN_EXPERIMENTAL);
+    }
     h += F("</option>");
   }
 }
@@ -39,7 +42,9 @@ static void mediaOption(String& h, const LabelMediaSize& s, const LabelPrinterCo
   h += F("'");
   if (s.width_mm == c.media_width_mm && s.length_mm == c.media_length_mm) h += F(" selected");
   h += F(">");
-  h += String(s.width_mm); h += F(" x "); h += String(s.length_mm); h += F(" mm");
+  if (c.model == LP_MODEL_BRADY_M511 && s.width_mm == 38 && s.length_mm == 30) {
+    h += T(STR_PRN_CONTINUOUS); h += F(" ("); h += T(STR_PRN_NOMINAL); h += ')';
+  } else { h += String(s.width_mm); h += F(" x "); h += String(s.length_mm); h += F(" mm"); }
   if (!labelMediaChecked(s.width_mm, s.length_mm)) {
     h += F(" (");
     h += T(STR_PRN_MEDIA_UNCHECKED);

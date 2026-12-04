@@ -52,6 +52,7 @@ int printerLastTestResult() { return s_last_test; }
 
 static int s_last_label = -1;
 int printerLastLabelResult() { return s_last_label; }
+void printerLabelQueued() { s_last_label = STR_W_P_QUEUED; }
 
 // Where the back button leads: the print sheet, when that opened the screen.
 static bool s_back_to_sheet = false;
@@ -135,6 +136,7 @@ void printerPrintLastLabel(LabelKind kind) {
   printerOffsetFlush();
   SpoolLabelData spool{};
   if (!labelSpoolLast(&spool)) {
+    s_last_label = STR_PRN_ERR_NO_SPOOL;
     showInfoPopup(STR_PRN_TITLE, STR_PRN_ERR_NO_SPOOL, INFO_WARN);
     return;
   }
@@ -213,8 +215,11 @@ static void addMediaCard(ChoiceCard* cards, int* n, const LabelMediaSize& s, Lab
   if (*n >= CHOICE_GRID_MAX || !labelPrinterTakesMedia(model, s.width_mm, s.length_mm)) return;
   ChoiceCard& card = cards[*n];
   card.caption = nullptr;   // the outline says enough
-  snprintf(card.value, sizeof(card.value), T(STR_PRN_MEDIA_FMT),
-           (unsigned)s.width_mm, (unsigned)s.length_mm);
+  if (model == LP_MODEL_BRADY_M511) {
+    copyT(card.value, sizeof(card.value), STR_PRN_CONTINUOUS);
+    card.caption = T(STR_PRN_NOMINAL);
+  } else snprintf(card.value, sizeof(card.value), T(STR_PRN_MEDIA_FMT),
+                  (unsigned)s.width_mm, (unsigned)s.length_mm);
   card.shape_w_mm = s.width_mm;
   card.shape_h_mm = s.length_mm;
   card.enabled = true;
@@ -282,7 +287,8 @@ void buildPrinterScreen() {
   // The model, picked from a grid.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_MODEL);
     char buf_s[64];
-    if (p.experimental) snprintf(buf_s, sizeof(buf_s), "%s %s  %s", p.brand, p.name, T(STR_PRN_EXPERIMENTAL));
+    if (p.experimental) snprintf(buf_s, sizeof(buf_s), "%s %s  %s", p.brand, p.name,
+        T(c.model == LP_MODEL_BRADY_M511 ? STR_PRN_TAG_EXPERIMENTAL : STR_PRN_EXPERIMENTAL));
     else snprintf(buf_s, sizeof(buf_s), "%s %s", p.brand, p.name);
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_SETTINGS, buf_t, buf_s);
     lv_obj_add_event_cb(btn, [](lv_event_t *e){
@@ -294,7 +300,8 @@ void buildPrinterScreen() {
   // thermal paper its "?" says what a dryer does to it.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_MEDIA);
     char buf_s[48];
-    printerMediaText(buf_s, sizeof(buf_s), c.media_width_mm, c.media_length_mm);
+    if (c.model == LP_MODEL_BRADY_M511) copyT(buf_s, sizeof(buf_s), STR_PRN_CONTINUOUS);
+    else printerMediaText(buf_s, sizeof(buf_s), c.media_width_mm, c.media_length_mm);
     lv_obj_t *help = nullptr;
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_IMAGE, buf_t, buf_s, false,
                                 p.direct_thermal ? &help : nullptr);
@@ -304,6 +311,15 @@ void buildPrinterScreen() {
       logSD("BTN: Printer -> label stock grid");
       showMediaPicker();
     }, LV_EVENT_CLICKED, NULL); }
+
+  if (have && c.model == LP_MODEL_BRADY_M511) {
+    const auto observed = labelPrinterObservedStatus(c);
+    char title[64]; copyT(title, sizeof(title), STR_PRN_OBSERVED);
+    const char* detail = observed.part[0] ? observed.part : T(labelPrintResultString(observed.result));
+    makeListBtn(list, LV_SYMBOL_BLUETOOTH, title, detail);
+    lv_obj_t* check = makeListBtn(list, LV_SYMBOL_REFRESH, T(STR_PRN_CHECK_MEDIA), "");
+    lv_obj_add_event_cb(check, [](lv_event_t*) { printer_check_media_pending = true; }, LV_EVENT_CLICKED, nullptr);
+  }
 
   // Whether "Print label" shows the print sheet first or prints at once.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PS_ASK);
@@ -382,6 +398,11 @@ static void rebuild() {
 
 void handlePrinterDeferredActions() {
   handleChoiceGridDeferredActions();
+  if (printer_check_media_pending) {
+    printer_check_media_pending = false;
+    labelPrinterRefreshStatus(labelPrinterLoadConfig());
+    rebuild();
+  }
   printCardLoop();
   printSheetTick();
   printerOffsetTick();
