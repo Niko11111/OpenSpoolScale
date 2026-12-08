@@ -258,9 +258,9 @@ struct TagInfo {
   uint8_t  r, g, b;
   uint16_t et_lo, et_hi, bed_lo, bed_hi;
   uint16_t dia_x100, length_m, weight_g;
-  // Bambu only so far: the product code (material id / variant id, "GFA00 /
-  // A00-K0"), drying as the maker recommends it, and the second colour of a
-  // gradient or dual colour spool.
+  // The product code (material id / variant id, "GFA00 / A00-K0"; Bambu and
+  // Creality), drying as the maker recommends it, and the second colour of a
+  // gradient or dual colour spool (Bambu and Snapmaker).
   char     code[20];
   // From the Bambu catalog, when one is installed and knows the tag: the
   // colour as Bambu names it, and the article number it is sold under.
