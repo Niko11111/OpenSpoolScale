@@ -14,8 +14,8 @@
 //  so neither path can drift from the other.
 //
 //  An AMS source adds what only it knows, all optional and absent on
-//  BamBuddy: spool_id and remain_g per bay, gcode_state and mc_percent for
-//  the printer.
+//  BamBuddy: spool_id and remain_g per bay. The printer's gcode_state and
+//  mc_percent come from both, BamBuddy naming them state and progress.
 // ============================================================
 
 // The fields the parser reads, as an ArduinoJson filter.

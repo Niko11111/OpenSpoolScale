@@ -1320,11 +1320,14 @@ void bambuStatusFilter(JsonDocument& filter) {
   fx["1"] = true;
   filter["active_extruder"] = true;
 
-  // The printer's own state word and job percentage. BamBuddy names these
-  // state and progress and is not asked for them here; an AMS source passes
-  // the printer's keys through.
+  // The printer's state word and job percentage, under both spellings: an
+  // AMS source passes the printer's own keys through, BamBuddy names them
+  // state and progress. Asked for gcode_state alone, the view showed neither
+  // on BamBuddy from b188871 on.
   filter["gcode_state"] = true;
   filter["mc_percent"]  = true;
+  filter["state"]       = true;
+  filter["progress"]    = true;
 
   // vt_tray is an AMSTray array of its own at the top level, not a child of
   // ams, so the same field set has to be named a second time.
@@ -1384,6 +1387,14 @@ static void readHotends(JsonObjectConst doc, AmsSlotState& out) {
   amsApplyHotends(out, feed, count, active);
 }
 
+// A printer-level value under the printer's own key, as an AMS source passes
+// it through, else under BamBuddy's name for it. Null when neither is there.
+static JsonVariantConst statusField(JsonObjectConst doc, const char* bambu_key,
+                                    const char* bambuddy_key) {
+  JsonVariantConst v = doc[bambu_key];
+  return v.isNull() ? doc[bambuddy_key] : v;
+}
+
 void bambuStatusToAmsState(JsonObjectConst doc, int printer_id, AmsSlotState& out,
                            const char* who) {
   out = AmsSlotState{};
@@ -1395,12 +1406,11 @@ void bambuStatusToAmsState(JsonObjectConst doc, int printer_id, AmsSlotState& ou
   out.conn_known = !conn.isNull();
   out.connected  = conn | false;
   out.ams_exists = doc["ams_exists"] | false;
-  // BamBuddy's status payload carries no job progress; an AMS source sends the
-  // printer's mc_percent. Left at the zero the struct starts with, the view
-  // reads it as "printing 0 %" on every idle printer.
+  // Left at the zero the struct starts with, the view reads the percentage as
+  // "printing 0 %" on every idle printer. BamBuddy sends progress as a float.
   out.job_percent = AMS_JOB_NA;
-  strncpy(out.state, doc["gcode_state"] | "", sizeof(out.state) - 1);
-  JsonVariantConst pct = doc["mc_percent"];
+  strncpy(out.state, statusField(doc, "gcode_state", "state") | "", sizeof(out.state) - 1);
+  JsonVariantConst pct = statusField(doc, "mc_percent", "progress");
   if (!pct.isNull()) {
     const int p = pct.as<int>();
     if (p >= 0 && p <= 100) out.job_percent = (int8_t)p;
