@@ -1988,7 +1988,7 @@ const char* filamanFilamentArticle(JsonObjectConst fil) { return articleNumber(f
 
 int filamanGetAmsState(const char* base_url, const char* api_key, int printer_id,
                        AmsSlotState& out, uint32_t timeout_ms) {
-  out = AmsSlotState{};
+  amsSlotStateClear(out);
   if (!hasBaseUrl(base_url) || printer_id <= 0) return -1;
 
   char path[96];

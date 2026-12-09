@@ -1555,7 +1555,7 @@ int backendGetAmsState(int printer_id, AmsSlotState& out, uint32_t timeout_ms) {
                            out, timeout_ms);
     default:
       if (spoolmanHasAmsSource()) return amsSourceGetState(printer_id, out, timeout_ms);
-      out = AmsSlotState{};
+      amsSlotStateClear(out);
       return notSupported("GetAmsState");
   }
 }

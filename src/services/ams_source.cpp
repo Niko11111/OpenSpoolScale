@@ -235,7 +235,7 @@ int amsSourceListPrinters(AmsPrinterList& out, uint32_t timeout_ms) {
 }
 
 int amsSourceGetState(int printer_id, AmsSlotState& out, uint32_t timeout_ms) {
-  out = AmsSlotState{};
+  amsSlotStateClear(out);
   if (!amsSourceConfigured() || printer_id <= 0) return -1;
 
   char url[sizeof(s_base) + 64];

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <new>
 #include <stdint.h>
 #include <string.h>
 
@@ -306,6 +307,17 @@ struct AmsSlotState {
 // from four units to twelve.
 static_assert(sizeof(AmsSlotState) <= AMS_SLOT_STATE_BUDGET_BYTES,
               "AmsSlotState outgrew its budget, check where it is stored");
+
+// Empties a state where it lies. Never `s = AmsSlotState{}`: since the job
+// fields have their own starting values the struct is no longer trivial,
+// and GCC then builds the 9.5 kB value on the caller's stack before copying
+// it. On the loop task that overflowed the stack 30 s after every boot
+// (beta.211 and .212, FilaMan presence check). Placement new initialises
+// the object itself, no temporary.
+static inline void amsSlotStateClear(AmsSlotState& s) {
+  s.~AmsSlotState();
+  new (&s) AmsSlotState();
+}
 
 // What a fetch's log line says, in one number, so each backend logs its AMS
 // answer only when that changes. An open AMS view asks every 30 seconds

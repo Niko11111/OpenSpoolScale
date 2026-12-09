@@ -1421,7 +1421,7 @@ static void readJob(JsonObjectConst doc, AmsSlotState& out) {
 
 void bambuStatusToAmsState(JsonObjectConst doc, int printer_id, AmsSlotState& out,
                            const char* who) {
-  out = AmsSlotState{};
+  amsSlotStateClear(out);
   out.printer_id = printer_id;
   strncpy(out.printer, doc["name"] | "", sizeof(out.printer) - 1);
   // Same distinction as on the FilaMan side, so both branches mean the same
@@ -1529,7 +1529,7 @@ void bambuStatusToAmsState(JsonObjectConst doc, int printer_id, AmsSlotState& ou
 
 int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
                   AmsSlotState& out, uint32_t timeout_ms) {
-  out = AmsSlotState{};
+  amsSlotStateClear(out);
   if (!hasBaseUrl(base_url) || printer_id <= 0) return -1;
 
   char url[192];
