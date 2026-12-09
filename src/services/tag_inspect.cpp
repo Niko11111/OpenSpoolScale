@@ -20,6 +20,8 @@
 #include "creality/creality_tag.h"
 #include "creality/creality_write.h"
 #include "openprinttag/opt_scan.h"
+#include "snapmaker/snapmaker_scan.h"
+#include "snapmaker/snapmaker_tag.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
 #include "services/material_family.h"
@@ -440,12 +442,17 @@ bool tagDiffersFromSpool(int spool_id, TagFormat fmt, TagInfo *want) {
   // and asking about that would be asking about nothing. Where either side is
   // outside the family list, the names themselves decide - two unknowns are
   // only the same filament if they are spelled the same.
-  if (have->material[0] && want->material[0]) {
-    const MatFamily* fh = matchFamily(have->material);
-    const MatFamily* fw = matchFamily(want->material);
+  // Both cut to the 16 characters an ACE record holds, as the fields were
+  // before material grew for Snapmaker's longer names.
+  char mat_have[TAG_COMPARE_TEXT_MAX + 1], mat_want[TAG_COMPARE_TEXT_MAX + 1];
+  snprintf(mat_have, sizeof(mat_have), "%s", have->material);
+  snprintf(mat_want, sizeof(mat_want), "%s", want->material);
+  if (mat_have[0] && mat_want[0]) {
+    const MatFamily* fh = matchFamily(mat_have);
+    const MatFamily* fw = matchFamily(mat_want);
     const bool differs = (fh && fw)
                        ? (fh != fw)
-                       : (strcasecmp(have->material, want->material) != 0);
+                       : (strcasecmp(mat_have, mat_want) != 0);
     if (differs) return true;
   }
 
@@ -478,6 +485,23 @@ static void copyPrintable(char *out, size_t out_len, const char *in) {
     out[j++] = *p;
   }
   out[j] = '\0';
+}
+
+// Diameter, length, drying and a second colour, each where the decoder
+// found a plausible one.
+static void infoSpoolExtras(TagInfo *ti) {
+  if (g_tag.diameter_mm > 0) ti->dia_x100 = (uint16_t)lroundf(g_tag.diameter_mm * 100.0f);
+  if (g_tag.length_m > 0)    ti->length_m = (uint16_t)g_tag.length_m;
+  if (g_tag.dry_temp_c > 0) {
+    ti->dry_c = (uint16_t)g_tag.dry_temp_c;
+    ti->dry_h = (uint16_t)g_tag.dry_hours;
+  }
+  if (g_tag.color_count >= 2 && g_tag.color2.valid) {
+    ti->has_color2 = true;
+    ti->r2 = (uint8_t)(g_tag.color2.rgb >> 16);
+    ti->g2 = (uint8_t)(g_tag.color2.rgb >> 8);
+    ti->b2 = (uint8_t)g_tag.color2.rgb;
+  }
 }
 
 // What a MIFARE tag holds, out of what the main flow already decoded into
@@ -522,28 +546,61 @@ static void infoFromMifare(TagInfo *ti) {
     copyPrintable(ti->serial, sizeof(ti->serial), g_tag.serial);
     copyPrintable(ti->batch, sizeof(ti->batch), g_tag.batch);
   }
+  if (creality) return;
+  // Bambu and Snapmaker both carry these on the tag.
+  infoSpoolExtras(ti);
   if (!bambu) return;
-  if (g_tag.diameter_mm > 0) ti->dia_x100 = (uint16_t)lroundf(g_tag.diameter_mm * 100.0f);
-  if (g_tag.length_m > 0)    ti->length_m = (uint16_t)g_tag.length_m;
   if (g_tag.material_id[0]) {
     snprintf(ti->code, sizeof(ti->code), g_tag.material_variant_id[0] ? "%s / %s" : "%s",
              g_tag.material_id, g_tag.material_variant_id);
-  }
-  if (g_tag.dry_temp_c > 0) {
-    ti->dry_c = (uint16_t)g_tag.dry_temp_c;
-    ti->dry_h = (uint16_t)g_tag.dry_hours;
-  }
-  if (g_tag.color_count >= 2 && g_tag.color2.valid) {
-    ti->has_color2 = true;
-    ti->r2 = (uint8_t)(g_tag.color2.rgb >> 16);
-    ti->g2 = (uint8_t)(g_tag.color2.rgb >> 8);
-    ti->b2 = (uint8_t)g_tag.color2.rgb;
   }
   BambuCatalogHit hit;
   if (bambuCatalogFind(g_tag.material_id, g_tag.material_variant_id, g_tag.color, &hit)) {
     snprintf(ti->color_name, sizeof(ti->color_name), "%s", hit.color_name);
     snprintf(ti->article, sizeof(ti->article), "%s", hit.article);
   }
+}
+
+// Up to five "RRGGBB" joined by commas, as many as the tag counts.
+static void snapmakerColourList(const SnapmakerTag& t, char* out, size_t out_size) {
+  const int count = t.color_count < SNAPMAKER_COLOURS_MAX ? t.color_count : SNAPMAKER_COLOURS_MAX;
+  size_t n = 0;
+  out[0] = '\0';
+  for (int i = 0; i < count && n < out_size; i++) {
+    n += snprintf(out + n, out_size - n, i ? ",%06lX" : "%06lX", (unsigned long)t.rgb[i]);
+  }
+}
+
+// The Snapmaker record in full, also what g_tag has no field for (SKU,
+// maker, bed). "sectors" says which of 0-2 read: an unread one leaves zeros
+// that are no values. Without the last scan's record for this UID, what
+// g_tag holds.
+static void snapmakerRawJson(const char* chex) {
+  const SnapmakerTag* t = snapmakerLastTag(g_tag.uid_str);
+  if (!t) {
+    snprintf(cached_raw, sizeof(cached_raw),
+      "{\"format\":\"Snapmaker\",\"uid\":\"%s\",\"material\":\"%s\",\"color\":\"#%s\","
+      "\"nozzle\":\"%d-%d\",\"spool_weight_g\":%.0f}",
+      g_tag.uid_str, g_tag.material, chex,
+      g_tag.temp_min, g_tag.temp_max, (double)g_tag.spool_weight);
+    return;
+  }
+  char vendor[40], maker[40], colours[40];
+  jesc(t->vendor, vendor, sizeof(vendor));
+  jesc(t->manufacturer, maker, sizeof(maker));
+  snapmakerColourList(*t, colours, sizeof(colours));
+  snprintf(cached_raw, sizeof(cached_raw),
+    "{\"format\":\"Snapmaker\",\"uid\":\"%s\",\"vendor\":\"%s\",\"maker\":\"%s\","
+    "\"sectors\":\"1%d%d\",\"material\":\"%s\",\"sku\":%lu,\"count\":%u,\"colors\":\"%s\","
+    "\"alpha\":%u,\"multi_mode\":%u,"
+    "\"weight_g\":%u,\"length_m\":%u,\"diameter_mm\":\"%u.%02u\",\"nozzle\":\"%u-%u\","
+    "\"bed_c\":%u,\"bed_type\":%u,\"layer1_c\":%u,\"layer_c\":%u,"
+    "\"dry_c\":%u,\"dry_h\":%u,\"date\":\"%s\",\"rsa_key\":%u}",
+    g_tag.uid_str, vendor, maker, t->sector1_ok, t->sector2_ok, t->material,
+    (unsigned long)t->sku, t->color_count, colours, t->alpha,
+    t->multi_mode, t->weight_g, t->length_m, t->diameter_x100 / 100u, t->diameter_x100 % 100u,
+    t->nozzle_min_c, t->nozzle_max_c, t->bed_temp_c, t->bed_type, t->first_layer_c,
+    t->other_layer_c, t->dry_temp_c, t->dry_hours, t->production_date, t->rsa_key_version);
 }
 
 // Uses what the main NFC poll already found. Selecting the tag again here
@@ -618,11 +675,7 @@ void tagw::refreshCache(bool force) {
         g_tag.material, chex, g_tag.temp_min, g_tag.temp_max,
         (double)g_tag.spool_weight, g_tag.serial, g_tag.production_date);
     } else if (!strcmp(cached_info.fmt, "Snapmaker")) {
-      snprintf(cached_raw, sizeof(cached_raw),
-        "{\"format\":\"Snapmaker\",\"uid\":\"%s\",\"material\":\"%s\",\"color\":\"#%s\","
-        "\"nozzle\":\"%d-%d\",\"spool_weight_g\":%.0f}",
-        g_tag.uid_str, g_tag.material, chex,
-        g_tag.temp_min, g_tag.temp_max, (double)g_tag.spool_weight);
+      snapmakerRawJson(chex);
     } else {
       snprintf(cached_raw, sizeof(cached_raw),
         "{\"format\":\"MIFARE Classic\",\"uid\":\"%s\",\"type\":\"Read-only / Unregistered\",\"sectors\":16,\"blocks\":64}",

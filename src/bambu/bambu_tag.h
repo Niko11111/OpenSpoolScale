@@ -16,7 +16,9 @@ struct BambuTagData {
   char     material_id[9];
   // Block 4 holds up to 16 characters with no terminator when they are all
   // used: "PETG Translucent" is exactly 16 and lost its last letter at [16].
-  char     material[17];
+  // Snapmaker's material and line together run to 21, "PETG-CF Full
+  // Spectrum" (snapmaker/snapmaker_tag.h).
+  char     material[24];
   // What the tag says about the colour, alpha included. Invalid when block 5
   // did not read.
   SpoolColor color;
