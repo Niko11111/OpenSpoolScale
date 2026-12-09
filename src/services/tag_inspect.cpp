@@ -442,12 +442,17 @@ bool tagDiffersFromSpool(int spool_id, TagFormat fmt, TagInfo *want) {
   // and asking about that would be asking about nothing. Where either side is
   // outside the family list, the names themselves decide - two unknowns are
   // only the same filament if they are spelled the same.
-  if (have->material[0] && want->material[0]) {
-    const MatFamily* fh = matchFamily(have->material);
-    const MatFamily* fw = matchFamily(want->material);
+  // Both cut to the 16 characters an ACE record holds, as the fields were
+  // before material grew for Snapmaker's longer names.
+  char mat_have[TAG_COMPARE_TEXT_MAX + 1], mat_want[TAG_COMPARE_TEXT_MAX + 1];
+  snprintf(mat_have, sizeof(mat_have), "%s", have->material);
+  snprintf(mat_want, sizeof(mat_want), "%s", want->material);
+  if (mat_have[0] && mat_want[0]) {
+    const MatFamily* fh = matchFamily(mat_have);
+    const MatFamily* fw = matchFamily(mat_want);
     const bool differs = (fh && fw)
                        ? (fh != fw)
-                       : (strcasecmp(have->material, want->material) != 0);
+                       : (strcasecmp(mat_have, mat_want) != 0);
     if (differs) return true;
   }
 

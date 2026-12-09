@@ -243,9 +243,12 @@ size_t      tagNdefSizeFor(size_t json_len);
 // than one line of text. Empty strings and zeros mean the format does not
 // carry that field.
 //
-// brand and material stay at 16 characters: tagDiffersFromSpool() compares
-// them against a record built from the backend, and an ACE tag holds no more
-// than 16. Longer on one side only would call every long vendor a mismatch.
+// brand stays at 16 characters: tagDiffersFromSpool() compares it against a
+// record built from the backend, and an ACE tag holds no more than 16. Longer
+// on one side only would call every long vendor a mismatch. material holds a
+// Snapmaker name in full ("PETG-CF Full Spectrum"); the comparison still cuts
+// it to TAG_COMPARE_TEXT_MAX.
+#define TAG_COMPARE_TEXT_MAX  16
 struct TagInfo {
   char     fmt[16];        // ACE, OpenSpool, TigerTag, blank, unknown; Bambu,
                            // Snapmaker, unsupported for a MIFARE tag; OpenPrintTag
@@ -253,7 +256,7 @@ struct TagInfo {
   char     prod_date[16];  // as the tag's decoder left it
   char     sku[17];
   char     brand[17];
-  char     material[17];
+  char     material[24];
   bool     has_color;
   uint8_t  r, g, b;
   uint16_t et_lo, et_hi, bed_lo, bed_hi;
