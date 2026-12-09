@@ -581,3 +581,6 @@ STR_QR_FIX_UPRIGHT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, upright fits
 STR_QR_FIX_FLAT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, flat fits
 STR_QR_FIX_LARGER	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, nothing fits
 STR_PRN_DONE_NO_QR	20	360	NEVER	src/ui/print_card.cpp result title
+# The end time in the AMS view status line, 456 px; French
+# writes 14h35, an h wider than the colon.
+STR_AMSV_CLOCK	16	456	NEVER	src/ui/ams_job_row.cpp status line, AMSV_STATUS_W

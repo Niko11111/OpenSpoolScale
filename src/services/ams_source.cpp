@@ -249,8 +249,12 @@ int amsSourceGetState(int printer_id, AmsSlotState& out, uint32_t timeout_ms) {
   if (code != 200) return code;
 
   bambuStatusToAmsState(doc.as<JsonObjectConst>(), printer_id, out, "AMS source");
-  logSDf("AMS source: printer %d, %d unit(s), connected=%d ams_exists=%d",
-         printer_id, (int)out.unit_count, (int)out.connected, (int)out.ams_exists);
+  static uint32_t logged = UINT32_MAX;
+  if (amsFetchLogKey(printer_id, out) != logged) {
+    logged = amsFetchLogKey(printer_id, out);
+    logSDf("AMS source: printer %d, %d unit(s), connected=%d ams_exists=%d",
+           printer_id, (int)out.unit_count, (int)out.connected, (int)out.ams_exists);
+  }
   return 200;
 }
 

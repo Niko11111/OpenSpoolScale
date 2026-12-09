@@ -1,5 +1,6 @@
 #include "filaman_api.h"
 #include "services/ams_hotend.h"
+#include "services/ams_job.h"
 #include "services/backend_http.h"
 
 #include <Arduino.h>
@@ -1864,11 +1865,14 @@ static void buildDisplayFilter(JsonDocument& filter, bool with_slots) {
   p["connected"] = true;
   if (!with_slots) return;
 
-  // What the printer is doing. state is a bare word, job is null unless
-  // something is running.
+  // What the printer is doing. state is a bare word; job is null on some
+  // drivers while nothing runs, FilaMan 2.3 sends it with zeros instead.
   p["state"] = true;
   JsonObject j = p["job"].to<JsonObject>();
-  j["progress"] = true;
+  j["progress"]          = true;
+  j["remaining_seconds"] = true;
+  j["layer"]             = true;
+  j["total_layers"]      = true;
 
   JsonObject u = p["ams"].to<JsonArray>().add<JsonObject>();
   u["ams_id"]      = true;
@@ -2009,15 +2013,18 @@ int filamanGetAmsState(const char* base_url, const char* api_key, int printer_id
   strncpy(out.printer, pr["name"] | "", sizeof(out.printer) - 1);
   strncpy(out.state, pr["state"] | "", sizeof(out.state) - 1);
 
-  // job is null whenever nothing runs, so the percentage is the one field
-  // worth carrying: it is what makes "RUNNING" mean something on a screen
-  // this small.
+  // The job as FilaMan's Bambu driver reports it, in seconds where the
+  // others count minutes. Stored as reported and checked for sense only:
+  // whether it is shown is amsJobShown()'s call (ams_job.h), because the
+  // values outlive the job. A float is read as well as an integer.
   JsonVariantConst job = pr["job"];
   out.job_percent = AMS_JOB_NA;
   if (!job.isNull()) {
-    int pct = job["progress"] | AMS_JOB_NA;
-    if (pct < 0 || pct > 100) pct = AMS_JOB_NA;
-    out.job_percent = (int8_t)pct;
+    const long pct = jsonLongOr(job["progress"], AMS_JOB_NA);
+    if (pct >= 0 && pct <= 100) out.job_percent = (int8_t)pct;
+    out.job_remain_min = amsJobMinutesFromSeconds(jsonLongOr(job["remaining_seconds"], AMS_JOB_NA));
+    amsJobSetLayers(out, jsonLongOr(job["layer"], AMS_JOB_NA),
+                    jsonLongOr(job["total_layers"], AMS_JOB_NA));
   }
   // connected is null while no driver has ever reported, which is not the
   // same as false: the first says the backend does not know, the second says
@@ -2174,8 +2181,12 @@ int filamanGetAmsState(const char* base_url, const char* api_key, int printer_id
   }
   out.ams_exists = (out.unit_count > 0);
   out.valid = true;
-  logSDf("FilaMan: AMS of printer %d, %d unit(s), connected=%d",
-         printer_id, (int)out.unit_count, (int)out.connected);
+  static uint32_t logged = UINT32_MAX;
+  if (amsFetchLogKey(printer_id, out) != logged) {
+    logged = amsFetchLogKey(printer_id, out);
+    logSDf("FilaMan: AMS of printer %d, %d unit(s), connected=%d",
+           printer_id, (int)out.unit_count, (int)out.connected);
+  }
   return 200;
 }
 

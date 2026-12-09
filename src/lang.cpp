@@ -5014,6 +5014,24 @@ const char* const STRINGS[][3] = {
   { "Speicher",
     "Storage",
     "Stockage" },  // STR_W_C_STORAGE
+  { "%d:%02d h",
+    "%d:%02d h",
+    "%dh%02d" },  // STR_AMSV_REMAIN_H
+  { "%d min",
+    "%d min",
+    "%d min" },  // STR_AMSV_REMAIN_MIN
+  { "bis %s",
+    "until %s",
+    "fin %s" },  // STR_AMSV_END_AT
+  { "morgen %s",
+    "tomorrow %s",
+    "demain %s" },  // STR_AMSV_END_TOMORROW
+  { "%02d:%02d",
+    "%02d:%02d",
+    "%02dh%02d" },  // STR_AMSV_CLOCK
+  { "--:--",
+    "--:--",
+    "--:--" },  // STR_AMSV_CLOCK_NONE
 };
 
 StringID tagWriteResultString(uint8_t code) {
