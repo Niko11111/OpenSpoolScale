@@ -157,9 +157,9 @@ On first boot the scale asks which filament manager you use and then only shows 
 <a id="spooly"></a>
 ### <img src="images/spooly_logo.png" height="20" align="top"> Spooly (online)
 
-[![Works with Spooly](https://spooly.eu/abzeichen/works-with-spooly.svg)](https://spooly.eu/en/community/spoolmanscale)
+[![Works with Spooly](https://spooly.eu/abzeichen/works-with-spooly.svg)](https://spoolmanscale.com/go/spooly/github)
 
-**The easiest way to start with filament management**, above all if you have no filament manager yet and no server at home. [Spooly](https://spooly.eu/en/community/spoolmanscale) runs online: no Raspberry Pi, nothing to host, update or maintain. At the scale it feels like a local backend, even in speed.
+**The easiest way to start with filament management**, above all if you have no filament manager yet and no server at home. [Spooly](https://spoolmanscale.com/go/spooly/github) runs online: no Raspberry Pi, nothing to host, update or maintain. At the scale it feels like a local backend, even in speed.
 
 - Prints are imported from Bambu Cloud, Prusa Connect and Anycubic Cloud, so the used filament is booked with nothing running at home. Klipper printers are in beta through the open-source [Spooly Bridge](https://github.com/Blanus-1/spooly-bridge)
 - Apps for [iPhone](https://apps.apple.com/app/id6759335319) and [Android](https://play.google.com/store/apps/details?id=eu.spooly.app), and the browser, so your inventory is with you wherever you are
@@ -169,7 +169,7 @@ On first boot the scale asks which filament manager you use and then only shows 
 
 **Setting it up:** in Spooly open Settings › Printers & devices › Devices & keys and create a key of the type "Scale". On the scale choose Spooly as the backend: the address is filled in already, only the key goes in.
 
-**Discount code `SPOOLMANSCALE`:** 20 % off the first year of Spooly Pro, monthly or yearly, until 31 December 2026. It only works when you subscribe at [spooly.eu/pro](https://spooly.eu/pro), not through the iPhone or Android app.
+**Discount code `SPOOLMANSCALE`:** 20 % off the first year of Spooly Pro, monthly or yearly, until 31 January 2027. It only works when you subscribe at [spooly.eu/pro](https://spoolmanscale.com/go/spooly-pro/github), not through the iPhone or Android app.
 
 ### <img src="https://raw.githubusercontent.com/Niko11111/SpoolmanScale/main/images/Logo_Spoolman.png" height="20" align="top"> Spoolman
 
@@ -268,7 +268,7 @@ The license covers the firmware and everything else in this repository. The encl
 
 The codebase was refactored with major help from **[@DanielNagy](https://github.com/DanielNagy)**, which made the multi-backend architecture possible in the first place.
 
-**Tobi**, who builds [Spooly](https://spooly.eu/en/community/spoolmanscale), welcomed the scale with open arms and added a key type of its own for it.
+**Tobi**, who builds [Spooly](https://spoolmanscale.com/go/spooly/github), welcomed the scale with open arms and added a key type of its own for it.
 
 Thanks also to everyone who sent code, tests and logs, among them @Jensilein, @Eifel-Joe, @wolfrage76, @Joerg-MUC, @NDRST, @danuvius92, @alfo, @nikpcenicni, @mithkr, mc-red, dox, Vik and sticky.
 
