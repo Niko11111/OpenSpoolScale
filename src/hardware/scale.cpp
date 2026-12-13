@@ -4,6 +4,7 @@
 
 #include "app_config.h"
 #include "scale_hx711.h"
+#include "scale_rs485.h"
 
 static Adafruit_NAU7802 nau;
 // Kept so the address can be probed without the caller handing the bus in
@@ -12,8 +13,9 @@ static TwoWire* nau_wire = nullptr;
 
 // Which ADC the last scaleHardwareBegin() settled on. A NAU7802 that answers
 // always wins, so a device that has one behaves exactly as before; the HX711
-// on pins 5/6 is only asked when nothing acknowledges 0x2A.
-enum class ScaleAdc : uint8_t { None, Nau7802, Hx711 };
+// on pins 5/6 is only asked when nothing acknowledges 0x2A, and the RS485
+// cell on J7 only when the HX711 did not answer either.
+enum class ScaleAdc : uint8_t { None, Nau7802, Hx711, Rs485 };
 static ScaleAdc s_adc = ScaleAdc::None;
 
 // Give up on the internal calibration after roughly three seconds. This used
@@ -70,6 +72,11 @@ bool scaleHardwareBegin(TwoWire* wire, void (*calibration_wait_cb)()) {
     s_adc = ScaleAdc::Hx711;
     return true;
   }
+  Serial.println("No HX711 on pins 5/6, trying an RS485 cell on J7");
+  if (rs485CellBegin(calibration_wait_cb)) {
+    s_adc = ScaleAdc::Rs485;
+    return true;
+  }
   s_adc = ScaleAdc::None;
   return false;
 }
@@ -80,6 +87,9 @@ bool scaleHardwarePresent() {
   switch (s_adc) {
     case ScaleAdc::Nau7802: return nauAcks();
     case ScaleAdc::Hx711:   return hx711Present();
+    // Found at boot only: asking an empty J7 every five seconds would hold
+    // the loop for each try. A cell plugged in later takes a restart.
+    case ScaleAdc::Rs485:   return rs485CellPresent();
     default:                return nauAcks() || hx711Present();
   }
 }
@@ -95,11 +105,13 @@ bool scaleHardwareAvailable() {
   switch (s_adc) {
     case ScaleAdc::Nau7802: return nauAcks() && nau.available();
     case ScaleAdc::Hx711:   return hx711Available();
+    case ScaleAdc::Rs485:   return rs485CellAvailable();
     default:                return false;
   }
 }
 
 int32_t scaleHardwareReadRaw() {
+  if (s_adc == ScaleAdc::Rs485) return rs485CellReadRaw();
   return s_adc == ScaleAdc::Hx711 ? hx711ReadRaw() : nau.read();
 }
 
@@ -109,10 +121,23 @@ bool scaleHardwarePowerDown() {
   return nau.enable(false);
 }
 
+uint32_t scaleHardwareSampleMs() {
+  return s_adc == ScaleAdc::Rs485 ? rs485CellSampleMs() : SCALE_SAMPLE_MS;
+}
+
+uint8_t scaleHardwareFilterSize() {
+  return s_adc == ScaleAdc::Rs485 ? rs485CellFilterSize() : SCALE_FILTER_SIZE;
+}
+
+void scaleHardwareTick() {
+  if (s_adc == ScaleAdc::Rs485) rs485CellTick();
+}
+
 const char* scaleHardwareName() {
   switch (s_adc) {
     case ScaleAdc::Nau7802: return "NAU7802";
     case ScaleAdc::Hx711:   return "HX711";
+    case ScaleAdc::Rs485:   return "RS485";
     default:                return "no ADC";
   }
 }

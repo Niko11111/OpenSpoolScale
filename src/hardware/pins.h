@@ -46,6 +46,13 @@ constexpr int8_t NFC_IRQ = 21;       // EXT_IO6, connector pin 8, violet
 constexpr int8_t HX711_SCK  = 12;    // EXT_IO3, connector pin 5
 constexpr int8_t HX711_DOUT = 13;    // EXT_IO4, connector pin 6
 
+// The board's own RS485 transceiver on J7 (WT32-SC01 Plus datasheet V1.9),
+// for a digital load cell, tried after the HX711 (hardware/scale_rs485.cpp).
+// RE and DE share one line, so RTS turns the bus around.
+constexpr int8_t RS485_RX = 1;
+constexpr int8_t RS485_TX = 42;
+constexpr int8_t RS485_DE = 2;
+
 constexpr int8_t TOUCH_SDA = 6;      // FT6336U internal board bus
 constexpr int8_t TOUCH_SCL = 5;      // FT6336U internal board bus
 constexpr int8_t TOUCH_INT = 7;      // FT6336U INT for wake-up

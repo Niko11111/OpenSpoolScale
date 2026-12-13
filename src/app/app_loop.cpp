@@ -1513,7 +1513,8 @@ void appLoop() {
   // as "conversion ready" and read() as a sample of -1. Tare or calibrate on
   // that and the nonsense is stored for good.
   perfSection("scale");
-  if (scale_ready && millis() - last_scale_ms >= 200 && !scaleHardwarePresent()) {
+  scaleHardwareTick();
+  if (scale_ready && millis() - last_scale_ms >= scaleHardwareSampleMs() && !scaleHardwarePresent()) {
     last_scale_ms = millis();
     scale_ready = false;
     scl_ok = false;
@@ -1527,20 +1528,23 @@ void appLoop() {
     logSDf("Scale: %s stopped answering", scaleHardwareName());
   }
 
-  // NAU7802: read weight every 200ms and update labels.
+  // Read the weight every scaleHardwareSampleMs() and update the labels:
+  // 200 ms for a NAU7802 or an HX711, an RS485 cell sets its own.
   // The availability check matters when the loop stalls, for example during a
   // long NFC scan: without it the same ADC sample is read twice and counted
   // twice in the moving average below.
-  if (scale_ready && millis() - last_scale_ms >= 200 && scaleHardwareAvailable()) {
+  if (scale_ready && millis() - last_scale_ms >= scaleHardwareSampleMs() && scaleHardwareAvailable()) {
     last_scale_ms = millis();
     int32_t raw = scaleHardwareReadRaw();
     float raw_g = (float)(raw - zero_offset) / cal_factor;
 
-    // Moving average over SCALE_FILTER_SIZE readings
+    // Moving average over scaleHardwareFilterSize() readings, SCALE_FILTER_SIZE
+    // for a NAU7802 or an HX711. The buffer holds the largest window.
+    const int filter_n = scaleHardwareFilterSize();
     scale_filter_buf[scale_filter_idx] = raw_g;
-    scale_filter_idx = (scale_filter_idx + 1) % SCALE_FILTER_SIZE;
+    scale_filter_idx = (scale_filter_idx + 1) % filter_n;
     if (scale_filter_idx == 0) scale_filter_full = true;
-    int count = scale_filter_full ? SCALE_FILTER_SIZE : scale_filter_idx;
+    int count = scale_filter_full ? filter_n : scale_filter_idx;
     float sum = 0;
     // Peak to peak of the same window, for free: the diagnosis and the
     // auto-tare need to know how far the readings scatter, and this loop

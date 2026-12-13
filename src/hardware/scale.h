@@ -15,12 +15,23 @@ bool scaleHardwarePresent();
 
 bool scaleHardwareAvailable();
 int32_t scaleHardwareReadRaw();
-// "NAU7802", "HX711" or "no ADC": which one the last scaleHardwareBegin() found,
+// "NAU7802", "HX711", "RS485" or "no ADC": which one the last scaleHardwareBegin() found,
 // for log lines.
 const char* scaleHardwareName();
 
 // Before deep sleep: a NAU7802 powers down its analog and digital part, which
 // switches off its LDO and with it the load cell's excitation. The next boot's
 // begin() resets, powers up and calibrates it as on any start. An HX711 gets
-// SCK held high (hx711PowerDown()). False for no ADC: nothing is done then.
+// SCK held high (hx711PowerDown()). False for no ADC: nothing is done then,
+// and for an RS485 cell, which has no command to sleep and stays on J7's 5 V.
 bool scaleHardwarePowerDown();
+
+// How often the loop takes a reading and how many readings its average
+// spans. A NAU7802, an HX711 and no ADC keep SCALE_SAMPLE_MS and
+// SCALE_FILTER_SIZE; an RS485 cell filters in the beam and sets its own.
+uint32_t scaleHardwareSampleMs();
+uint8_t scaleHardwareFilterSize();
+
+// Every loop pass. Only an RS485 cell does anything here, and only while a
+// step capture runs; the other ADCs are left alone.
+void scaleHardwareTick();
