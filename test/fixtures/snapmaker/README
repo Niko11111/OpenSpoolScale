@@ -1,0 +1,19 @@
+Snapmaker filament tags read on a Snapmaker U1
+==============================================
+
+11 stock Snapmaker spool tags (MIFARE Classic 1K), read on 2026-12-07 by a
+Snapmaker U1 (firmware 2.1) with the printer's own reader. Contributed by
+Mauricio Pessoa (Bespok3D).
+
+One file per tag, named after its UID:
+
+  uid                 the tag's 4 byte UID, as hex
+  blocks              all 64 blocks as hex, block 0 first
+  decoded_by_printer  what the U1 decoded from the same blocks
+
+The sector trailers (blocks 3, 7, ..., 63) are null: sector trailers removed
+at the contributor's request. Every other block is as the printer read it.
+
+test/test_snapmaker_tag.py decodes the blocks and checks the result field by
+field against decoded_by_printer. The files were written from the original
+reads by tools/gen_snapmaker_fixtures.py.

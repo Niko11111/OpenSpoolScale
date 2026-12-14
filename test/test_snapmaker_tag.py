@@ -6,12 +6,17 @@ Two kinds of tags. The synthetic ones are built here with struct.pack after
 Snapmaker's parser (Snapmaker/u1-klipper, klippy/extras/filament_protocol.py,
 m1_proto_data_parse) and cover what no real tag shows yet: the newer
 materials and lines, a translucent and a clear colour, several colours, broken
-counts, dates and limits. The real ones are tags read on a Snapmaker U1, each
-a JSON file with all 64 blocks and what the printer decoded from them
-(decoded_by_printer); they are checked field by field when
-test/fixtures/snapmaker/ holds them, and reported as skipped otherwise. On
-those the sector trailers are the printer's own, built from the keys it
-derived, so they check the key derivation as well.
+counts, dates and limits. The real ones are tags read on a Snapmaker U1, in
+test/fixtures/snapmaker/ (see the README there): each a JSON file with the
+blocks and what the printer decoded from them (decoded_by_printer), checked
+field by field. Without them the test reports them as skipped, except on
+GitHub Actions, where their absence is an error.
+
+The fixtures carry no sector trailers, at the contributor's request. The
+original reads do: there the trailers are the printer's own, built from the
+keys it derived, so they check the key derivation as well. Point
+SNAPMAKER_DUMPS_ORIGINAL at a folder of them to run that check; it is
+reported as skipped otherwise.
 
 The key derivation is compiled against OpenSSL in place of mbedtls and held
 against Python's hmac, which needs no tag at all.
@@ -19,6 +24,7 @@ against Python's hmac, which needs no tag at all.
 import hashlib
 import hmac
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -27,6 +33,8 @@ from pathlib import Path
 
 root = Path(__file__).parents[1]
 fixtures = root / "test" / "fixtures" / "snapmaker"
+# The original reads, trailers included, for the key check (see above).
+originals = os.environ.get("SNAPMAKER_DUMPS_ORIGINAL", "")
 
 SALT_A = b"Snapmaker_qwertyuiop[,.;]"
 SALT_B = b"Snapmaker_qwertyuiop[,.;]_1q2w3e"
@@ -299,23 +307,41 @@ def printer_view(d):
 def check_real(binary):
     files = sorted(fixtures.glob("*.json")) if fixtures.is_dir() else []
     if not files:
+        assert not os.environ.get("GITHUB_ACTIONS"), "test/fixtures/snapmaker/ holds no U1 reads"
         print("snapmaker tag: real U1 dumps skipped, test/fixtures/snapmaker/ holds none")
         return
     dumps = [json.loads(f.read_text()) for f in files]
-    tags = [(bytes.fromhex(d["uid"]), "111", [bytes.fromhex(b) for b in d["blocks"][:12]])
+    # A trailer is null in the fixtures; the decoder never reads it, and the
+    # synthetic tags leave it at zero as well.
+    tags = [(bytes.fromhex(d["uid"]), "111",
+             [bytes.fromhex(b) if b else bytes(16) for b in d["blocks"][:12]])
             for d in dumps]
-    for d, out in zip(dumps, decode(binary, tags)):
+    decoded = decode(binary, tags)
+    for d, out in zip(dumps, decoded):
         check(out, printer_view(d), d["uid"])
         # The U1 never reads the date (it shows 1970-01-01); block 10 holds it.
         date = bytes.fromhex(d["blocks"][10])[:8].decode()
         assert out["date"] == date and out["g"]["date"] == date, (d["uid"], out["date"])
+    print(f"snapmaker tag: {len(dumps)} real U1 dumps decode as the printer does")
+    check_keys(dumps, decoded)
+
+
+def check_keys(dumps, decoded):
+    """The derived keys against the trailers of the original reads."""
+    if not originals:
+        print("snapmaker tag: keys against the trailers skipped, SNAPMAKER_DUMPS_ORIGINAL not set")
+        return
+    trailers = {}
+    for f in Path(originals).glob("*.json"):
+        d = json.loads(f.read_text())
+        trailers[d["uid"].upper()] = [d["blocks"][4 * s + 3].upper() for s in range(16)]
+    for d, out in zip(dumps, decoded):
+        assert d["uid"] in trailers, (d["uid"], "not among the original reads")
         # The trailers are the printer's: key A in bytes 0-5, key B in 10-15.
-        for s in range(16):
-            trailer = d["blocks"][4 * s + 3].upper()
+        for s, trailer in enumerate(trailers[d["uid"]]):
             assert out["key_a"][s] == trailer[0:12], (d["uid"], s, "key A")
             assert out["key_b"][s] == trailer[20:32], (d["uid"], s, "key B")
-    print(f"snapmaker tag: {len(dumps)} real U1 dumps decode as the printer does, "
-          f"keys A and B match all {16 * len(dumps)} trailers")
+    print(f"snapmaker tag: keys A and B match all {16 * len(dumps)} trailers of the original reads")
 
 
 with tempfile.TemporaryDirectory() as tmp:
