@@ -15,6 +15,13 @@
 static constexpr long     CAPTURE_TRIGGER_G_DEFAULT = 20;
 static constexpr uint32_t CAPTURE_POST_MS_DEFAULT = 3000;
 static constexpr int32_t  MG_PER_G = 1000;
+// What a request may ask for at most, before the driver's own limits: a
+// trigger of 10 kg is beyond any cell here and still fits milligrams in an
+// int32, and the capture stops after 5 s whatever is asked.
+static constexpr long     CAPTURE_TRIGGER_G_MAX = 10000;
+static constexpr long     CAPTURE_POST_MS_ARG_MAX = 5000;
+static constexpr long     PACE_MS_ARG_MAX = 1000;
+static constexpr long     PACE_N_ARG_MAX = 255;
 // The capture goes out in blocks: one chunk per reading would be a packet
 // each and hold the loop for seconds (see the session log route).
 static constexpr size_t   CAPTURE_BLOCK_BYTES = 1400;
@@ -73,8 +80,11 @@ void scaleRs485Routes(WebServer &srv) {
   srv.on("/api/scale/rs485/pace", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_LOGS))) return;
     if (!requireCell(srv)) return;
-    rs485CellSetPace((uint32_t)argLong(srv, "ms", rs485CellSampleMs()),
-                     (uint8_t)argLong(srv, "n", rs485CellFilterSize()));
+    // Clamped while still a long, so n=259 cannot wrap to 3 on the way to a
+    // byte; the driver then clamps to what the loop can do.
+    const long ms = constrain(argLong(srv, "ms", rs485CellSampleMs()), 0L, PACE_MS_ARG_MAX);
+    const long n = constrain(argLong(srv, "n", rs485CellFilterSize()), 0L, PACE_N_ARG_MAX);
+    rs485CellSetPace((uint32_t)ms, (uint8_t)n);
     resetScaleFilter();
     srv.send(200, "application/json", rs485CellStatusJson());
   });
@@ -82,9 +92,11 @@ void scaleRs485Routes(WebServer &srv) {
   srv.on("/api/scale/rs485/capture", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_LOGS))) return;
     if (!requireCell(srv)) return;
-    const long trigger_g = argLong(srv, "trigger_g", CAPTURE_TRIGGER_G_DEFAULT);
-    const long post_ms = argLong(srv, "post_ms", CAPTURE_POST_MS_DEFAULT);
-    if (!rs485CaptureArm((int32_t)(trigger_g * MG_PER_G), (uint32_t)max(post_ms, 0L))) {
+    const long trigger_g =
+        constrain(argLong(srv, "trigger_g", CAPTURE_TRIGGER_G_DEFAULT), 1L, CAPTURE_TRIGGER_G_MAX);
+    const long post_ms = constrain(argLong(srv, "post_ms", CAPTURE_POST_MS_DEFAULT), 0L,
+                                   CAPTURE_POST_MS_ARG_MAX);
+    if (!rs485CaptureArm((int32_t)(trigger_g * MG_PER_G), (uint32_t)post_ms)) {
       srv.send(503, "text/plain", "No PSRAM for the capture buffer");
       return;
     }

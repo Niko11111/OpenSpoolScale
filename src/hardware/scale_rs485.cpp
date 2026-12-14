@@ -10,37 +10,39 @@
 #include "sd_logger.h"
 #include "services/rs485_cell_rules.h"
 
-// Baud rates to try, the datasheet's RS485 default first. The cells were
-// ordered as Modbus at 115200; 19200 is the own protocol's RS232 default.
-static constexpr uint32_t RS485_BAUDS[] = { 115200, 9600, 19200, 38400, 57600 };
-// Ordered with address 1. The broadcast read finds a cell set to another one.
-static constexpr uint8_t RS485_ADDR = 1;
-// Nine bytes take 9.4 ms at 9600 baud; the cell answers within a few more.
+// What the cells were ordered with and came with (12.12.2026): Modbus RTU,
+// 115200 baud, address 1. Only that is looked for, so a scale without a cell
+// spends at most two probe timeouts on it. The broadcast read finds a cell
+// set to another address.
+static constexpr uint32_t RS485_BAUD = 115200;
+static constexpr uint8_t  RS485_ADDR = 1;
+// Nine bytes take 0.8 ms at 115200 baud and the cell answers within about
+// 2 ms; a register it does not have gets no answer at all.
 static constexpr uint32_t RS485_PROBE_TIMEOUT_MS = 40;
 // The bytes of one answer follow without a pause (datasheet: frames are at
 // least 0.5-2 ms apart). This long quiet after the first byte ends an answer
 // whose length is not known in advance.
 static constexpr uint32_t RS485_GAP_MS = 3;
-// The loop asks every 200 ms; an answer still missing after this is lost.
+// An answer still missing this long after its request is lost.
 static constexpr uint32_t RS485_REPLY_TIMEOUT_MS = 100;
-// The cell counts as gone after this many requests in a row went without a
-// valid answer. Counted in requests, not time: the loop asks every 200 ms
-// while it reads, every 5 s while the scale is down, and not at all during
-// the seconds the boot spends after the probe.
-static constexpr uint8_t  RS485_MISSES_FOR_LOSS = 3;
+// The cell counts as gone after about this long without a valid answer,
+// counted in requests (cellMissesForLoss()), never fewer than the floor: the
+// boot asks nothing in the seconds after the probe, and a short disturbance
+// on the line must not take the scale down.
+static constexpr uint32_t RS485_LOSS_MS = 1000;
+static constexpr uint32_t RS485_MISSES_MIN = 3;
+// An answer that waited in the UART longer than this many sample intervals
+// does not enter the average (cellAnswerFresh()).
+static constexpr uint32_t RS485_FRESH_INTERVALS = 2;
 static constexpr size_t   RS485_RX_MAX = 32;
 static constexpr uint16_t RS485_SURVEY_LAST_MB_REG = 0x0010;
-// The own protocol's readable registers. The table writes 23 without saying
-// hex or decimal, so both are asked; reading changes nothing.
-static constexpr uint8_t  RS485_SURVEY_OWN_REGS[] = { 0x01, 0x02, 0x17, 0x23 };
 static constexpr uint8_t  RS485_BURST = 50;
 static constexpr uint8_t  RS485_HISTORY = 10;
-// The own protocol's division table runs from 0.0001 to 5 and the cell's
-// graduation is 0.1 g: a cell counting in kilograms. Unconfirmed until a
-// known weight sits on it; should it read a thousand times too small, this
-// is the switch.
+// The cell counts in kilograms: a hand pressing on it read 546 g, and the
+// maker's test report gives 3.0000 for 3 kg (12.12.2026). A cell counting in
+// grams would read a thousand times too small; this is the switch.
 static constexpr bool     RS485_UNIT_IS_KG = true;
-// In the verbose log, one line per this many readings (five a second).
+// In the verbose log, one line per this many readings.
 static constexpr uint32_t RS485_VERBOSE_EVERY = 25;
 static constexpr uint32_t RS485_GRAVITY_SCALE = 10000;  // 9.7946 is sent as 97946
 // The loop's pace for this cell until measured otherwise: a reading every
@@ -49,47 +51,43 @@ static constexpr uint32_t RS485_SAMPLE_MS_DEFAULT = 100;
 static constexpr uint8_t  RS485_FILTER_DEFAULT = 3;
 static constexpr uint32_t RS485_SAMPLE_MS_MIN = 20;
 static constexpr uint32_t RS485_SAMPLE_MS_MAX = 1000;
-
-enum class Proto : uint8_t { None, Modbus, Own };
-
-struct Link {
-  Proto    proto;
-  uint32_t baud;
-  uint8_t  addr;
-};
+// The UART hands each byte over as it arrives, so the survey's latency is
+// measured to the first byte of an answer. At 115200 the core would wait for
+// 120 bytes or the line to fall quiet.
+static constexpr uint8_t  RS485_RX_FIFO_FULL = 1;
 
 struct Counters {
   uint32_t ok;
   uint32_t bad;        // wrong checksum, wrong address, cut short
   uint32_t timeout;
   uint32_t exception;  // a Modbus exception answer
+  uint32_t stale;      // valid, but waited too long to be averaged
 };
 
 // One request and its answer, for the probe and the survey, which wait.
 struct Exchange {
   uint8_t  req[CELL_MB_REQUEST_LEN];
-  size_t   req_len;
-  Proto    proto;
   bool     weight;      // a weight read: its answer's length is known
   uint8_t  rx[RS485_RX_MAX];
   size_t   len;
   uint32_t latency_us;  // last request bit out to first answer byte
 };
 
-static Link        s_link = { Proto::None, 0, 0 };
+static bool        s_found = false;
+static uint8_t     s_addr = 0;          // the address the cell answered with
+static bool        s_surveyed = false;  // once per boot, not on a recovery
 static Counters    s_cnt = {};
 static bool        s_uart_on = false;
 
-// The running read, driven from rs485CellPresent() and rs485CellAvailable().
+// The running read, driven by rs485CellTick() from the loop alone.
 static uint8_t     s_req[CELL_MB_REQUEST_LEN];
-static size_t      s_req_len = 0;
 static uint8_t     s_rx[RS485_RX_MAX];
 static size_t      s_rx_len = 0;
 static bool        s_waiting = false;
 static uint32_t    s_sent_ms = 0;
 static bool        s_fresh = false;
 static uint32_t    s_last_good_ms = 0;
-static uint8_t     s_misses = 0;
+static uint32_t    s_misses = 0;
 static CellReading s_last = {};
 static int32_t     s_last_mg = 0;
 static uint8_t     s_frame[RS485_RX_MAX];   // the last answer as it came
@@ -98,20 +96,12 @@ static int32_t     s_hist[RS485_HISTORY];
 static uint8_t     s_hist_idx = 0;
 static uint8_t     s_hist_n = 0;
 
-// What the probe and the last survey found, as JSON, for the status.
 static uint32_t    s_sample_ms = RS485_SAMPLE_MS_DEFAULT;
 static uint8_t     s_filter_n = RS485_FILTER_DEFAULT;
 
+// What the probe and the last survey found, as JSON, for the status.
 static String      s_probe_json;
 static String      s_survey_json;
-
-static const char *protoName(Proto p) {
-  switch (p) {
-    case Proto::Modbus: return "modbus";
-    case Proto::Own:    return "own";
-    default:            return "none";
-  }
-}
 
 static void appendHex(String &out, const uint8_t *p, size_t n) {
   char b[4];
@@ -127,23 +117,8 @@ static String hexOf(const uint8_t *p, size_t n) {
   return s;
 }
 
-static size_t buildWeightRequest(Proto p, uint8_t addr, uint8_t *out) {
-  if (p == Proto::Modbus) {
-    cellMbBuildRead(addr, CELL_MB_REG_WEIGHT, out);
-    return CELL_MB_REQUEST_LEN;
-  }
-  cellOwnBuildRead(addr, CELL_OWN_REG_WEIGHT, out);
-  return CELL_OWN_REQUEST_LEN;
-}
-
-static bool parseWeight(Proto p, const uint8_t *f, size_t n, CellReading *r) {
-  return p == Proto::Modbus ? cellMbParseWeight(f, n, r) : cellOwnParseWeight(f, n, r);
-}
-
-// A weight answer has a known length: nine bytes in either protocol, five
-// for a Modbus exception.
-static bool weightReplyComplete(Proto p, const uint8_t *rx, size_t len) {
-  if (p == Proto::Own) return len >= CELL_OWN_WEIGHT_LEN;
+// A weight answer has a known length: nine bytes, five for an exception.
+static bool weightReplyComplete(const uint8_t *rx, size_t len) {
   const size_t want = cellMbExpectedLen(rx, len);
   return want && len >= want;
 }
@@ -156,9 +131,11 @@ static void uartOpen(uint32_t baud) {
   const bool pins = Serial1.setPins(-1, -1, -1, hw_pins::RS485_DE);
   const bool flow = Serial1.setHwFlowCtrlMode(UART_HW_FLOWCTRL_DISABLE);
   const bool mode = Serial1.setMode(UART_MODE_RS485_HALF_DUPLEX);
+  const bool fifo = Serial1.setRxFIFOFull(RS485_RX_FIFO_FULL);
   s_uart_on = true;
-  if (!pins || !flow || !mode) {
-    logSDf("RS485: UART setup refused (pins %d, flow %d, mode %d)", pins, flow, mode);
+  if (!pins || !flow || !mode || !fifo) {
+    logSDf("RS485: UART setup refused (pins %d, flow %d, mode %d, fifo %d)", pins, flow, mode,
+           fifo);
   }
 }
 
@@ -179,7 +156,7 @@ static void sendRequest(const uint8_t *req, size_t n) {
 static void exchange(Exchange *ex) {
   ex->len = 0;
   ex->latency_us = 0;
-  sendRequest(ex->req, ex->req_len);
+  sendRequest(ex->req, CELL_MB_REQUEST_LEN);
   const uint32_t sent_us = micros();
   const uint32_t started = millis();
   uint32_t last_byte_ms = started;
@@ -189,181 +166,184 @@ static void exchange(Exchange *ex) {
       ex->rx[ex->len++] = (uint8_t)Serial1.read();
       last_byte_ms = millis();
     }
-    if (ex->weight && weightReplyComplete(ex->proto, ex->rx, ex->len)) break;
+    if (ex->weight && weightReplyComplete(ex->rx, ex->len)) break;
     if (ex->len && millis() - last_byte_ms >= RS485_GAP_MS) break;
     if (!ex->len && millis() - started >= RS485_PROBE_TIMEOUT_MS) break;
     delay(1);
   }
 }
 
-static void weightExchange(Proto p, uint8_t addr, Exchange *ex) {
-  ex->proto = p;
+static void weightExchange(uint8_t addr, Exchange *ex) {
   ex->weight = true;
-  ex->req_len = buildWeightRequest(p, addr, ex->req);
+  cellMbBuildRead(addr, CELL_MB_REG_WEIGHT, ex->req);
   exchange(ex);
 }
 
 // ---- probe -------------------------------------------------------------
 
-static void noteProbe(Proto p, uint32_t baud, uint8_t addr, const Exchange &ex) {
+static void noteProbe(uint8_t addr, const Exchange &ex) {
   const String rx = ex.len ? hexOf(ex.rx, ex.len) : String("no answer");
-  logSDf("RS485 probe %lu %s @%02X: %s", (unsigned long)baud, protoName(p), addr, rx.c_str());
+  logSDf("RS485 probe %lu modbus @%02X: %s", (unsigned long)RS485_BAUD, addr, rx.c_str());
   if (s_probe_json.length() > 1) s_probe_json += ',';
-  s_probe_json += F("{\"baud\":");
-  s_probe_json += baud;
-  s_probe_json += F(",\"proto\":\"");
-  s_probe_json += protoName(p);
-  s_probe_json += F("\",\"addr\":");
+  s_probe_json += F("{\"addr\":");
   s_probe_json += addr;
   s_probe_json += F(",\"rx\":\"");
   s_probe_json += rx;
   s_probe_json += F("\"}");
 }
 
+static void noteReading(const CellReading &r, bool fresh);
+
 // Address 1 first, then the broadcast address, which a single cell answers
-// with its own address whatever it was set to.
-static bool probeAt(Proto p, uint32_t baud) {
-  const uint8_t broadcast = p == Proto::Modbus ? CELL_MB_BROADCAST : CELL_OWN_BROADCAST;
-  const uint8_t addrs[] = { RS485_ADDR, broadcast };
+// with its own address whatever it was set to. The answer is kept as the
+// first reading, so a tare right after the boot has a weight to store.
+static bool probe() {
+  const uint8_t addrs[] = { RS485_ADDR, CELL_MB_BROADCAST };
   for (uint8_t addr : addrs) {
     Exchange ex;
-    weightExchange(p, addr, &ex);
-    noteProbe(p, baud, addr, ex);
+    weightExchange(addr, &ex);
+    noteProbe(addr, ex);
     CellReading r;
-    if (!ex.len || !parseWeight(p, ex.rx, ex.len, &r)) continue;
-    s_link = { p, baud, ex.rx[0] };
+    if (!ex.len || !cellMbParseWeight(ex.rx, ex.len, &r)) continue;
+    s_found = true;
+    s_addr = ex.rx[0];
+    noteReading(r, false);
     return true;
   }
   return false;
 }
 
 static void resetState() {
-  s_link = { Proto::None, 0, 0 };
+  s_found = false;
+  s_addr = 0;
   s_cnt = {};
   s_waiting = false;
   s_fresh = false;
   s_rx_len = 0;
   s_frame_len = 0;
+  s_last = {};
+  s_last_mg = 0;
   s_hist_idx = 0;
   s_hist_n = 0;
   s_last_good_ms = 0;
   s_misses = 0;
   s_probe_json = "[";
-  s_survey_json = "";
 }
 
-// Every Modbus baud rate before any frame of the own protocol: a Modbus cell
-// is found before it ever sees one. Its read "01 05 ..." would be a Modbus
-// write (function 05) were it ever long enough to pass a CRC.
-bool rs485CellBegin(void (*wait_cb)()) {
+// The survey runs on the first find of a boot only: on a recovery it would
+// hold the loop for a second to learn what the log already holds.
+bool rs485CellBegin() {
   uartClose();
   resetState();
-  uartOpen(RS485_BAUDS[0]);
-  const Proto protos[] = { Proto::Modbus, Proto::Own };
-  for (Proto p : protos) {
-    for (uint32_t baud : RS485_BAUDS) {
-      Serial1.updateBaudRate(baud);
-      if (!probeAt(p, baud)) continue;
-      s_probe_json += ']';
-      logSDf("RS485 cell found: %s, %lu baud, address %u", protoName(p),
-             (unsigned long)baud, s_link.addr);
-      s_last_good_ms = millis();
-      rs485CellSurvey();
-      return true;
-    }
-    if (wait_cb) wait_cb();
-  }
+  uartOpen(RS485_BAUD);
+  const bool found = probe();
   s_probe_json += ']';
-  uartClose();
-  logSD("RS485: no cell answered on J7");
-  return false;
+  if (!found) {
+    uartClose();
+    logSD("RS485: no cell answered on J7");
+    return false;
+  }
+  logSDf("RS485 cell found: modbus, %lu baud, address %u", (unsigned long)RS485_BAUD, s_addr);
+  if (!s_surveyed) {
+    s_surveyed = true;
+    rs485CellSurvey();
+  }
+  return true;
 }
 
 // ---- running read --------------------------------------------------------
 
-static void noteReading(const CellReading &r) {
+// Every answer the cell gives shows it is there; only a fresh one is handed
+// to the loop's average. The stored value is the newest the cell said, also
+// when it waited, as a tare reads it.
+static void noteReading(const CellReading &r, bool fresh) {
   s_last = r;
   s_last_mg = cellMicroToMg(r.micro, RS485_UNIT_IS_KG);
-  s_fresh = true;
+  s_fresh = fresh;
   s_last_good_ms = millis();
   s_misses = 0;
   s_cnt.ok++;
+  if (!fresh) s_cnt.stale++;
   s_hist[s_hist_idx] = s_last_mg;
   s_hist_idx = (s_hist_idx + 1) % RS485_HISTORY;
   if (s_hist_n < RS485_HISTORY) s_hist_n++;
   if (rs485CaptureActive()) rs485CaptureAdd(s_last_mg, r.stable);
   if (sd_verbose && s_cnt.ok % RS485_VERBOSE_EVERY == 0) {
-    logSDf("RS485 cell: %ld mg%s (ok %lu, bad %lu, timeout %lu, exc %lu)",
+    logSDf("RS485 cell: %ld mg%s (ok %lu, stale %lu, bad %lu, timeout %lu, exc %lu)",
            (long)s_last_mg, r.stable ? " stable" : "", (unsigned long)s_cnt.ok,
-           (unsigned long)s_cnt.bad, (unsigned long)s_cnt.timeout,
-           (unsigned long)s_cnt.exception);
+           (unsigned long)s_cnt.stale, (unsigned long)s_cnt.bad,
+           (unsigned long)s_cnt.timeout, (unsigned long)s_cnt.exception);
   }
 }
 
 static void takeAnswer() {
   memcpy(s_frame, s_rx, s_rx_len);
   s_frame_len = s_rx_len;
-  if (s_link.proto == Proto::Modbus && s_rx_len >= 2 && (s_rx[1] & CELL_MB_EXCEPTION_BIT)) {
+  if (s_rx_len >= 2 && (s_rx[1] & CELL_MB_EXCEPTION_BIT)) {
     s_cnt.exception++;
     s_misses++;
     return;
   }
   CellReading r;
-  if (s_rx[0] != s_link.addr || !parseWeight(s_link.proto, s_rx, s_rx_len, &r)) {
+  if (s_rx[0] != s_addr || !cellMbParseWeight(s_rx, s_rx_len, &r)) {
     s_cnt.bad++;
     s_misses++;
     return;
   }
-  noteReading(r);
+  noteReading(r, cellAnswerFresh(millis() - s_sent_ms, s_sample_ms, RS485_FRESH_INTERVALS));
 }
 
 static void sendNext() {
-  s_req_len = buildWeightRequest(s_link.proto, s_link.addr, s_req);
-  sendRequest(s_req, s_req_len);
+  cellMbBuildRead(s_addr, CELL_MB_REG_WEIGHT, s_req);
+  sendRequest(s_req, CELL_MB_REQUEST_LEN);
   s_rx_len = 0;
   s_waiting = true;
   s_sent_ms = millis();
 }
 
+static void settleOverdue() {
+  if (s_rx_len) {
+    memcpy(s_frame, s_rx, s_rx_len);
+    s_frame_len = s_rx_len;
+    s_cnt.bad++;
+  } else {
+    s_cnt.timeout++;
+  }
+  s_misses++;
+}
+
 // Collects what arrived, settles the request it answers, and sends the next
-// one once nothing is pending. The answer then waits in the UART until the
-// next call, up to 200 ms at the loop's pace: young enough for a scale.
+// one once a sample interval has passed since the last, or at once while a
+// capture runs. The answer then waits in the UART until the next pass that
+// takes a sample, about one interval: young enough for a scale.
 static void pump() {
-  if (s_link.proto == Proto::None) return;
+  if (!s_found) return;
   while (Serial1.available() && s_rx_len < RS485_RX_MAX) s_rx[s_rx_len++] = (uint8_t)Serial1.read();
-  if (s_waiting && weightReplyComplete(s_link.proto, s_rx, s_rx_len)) {
+  if (s_waiting && weightReplyComplete(s_rx, s_rx_len)) {
     takeAnswer();
     s_waiting = false;
   } else if (s_waiting && millis() - s_sent_ms >= RS485_REPLY_TIMEOUT_MS) {
-    if (s_rx_len) {
-      memcpy(s_frame, s_rx, s_rx_len);
-      s_frame_len = s_rx_len;
-      s_cnt.bad++;
-    } else {
-      s_cnt.timeout++;
-    }
-    s_misses++;
+    settleOverdue();
     s_waiting = false;
   }
-  if (!s_waiting) sendNext();
+  if (s_waiting) return;
+  if (rs485CaptureActive() || millis() - s_sent_ms >= s_sample_ms) sendNext();
 }
 
-bool rs485CellFound() { return s_link.proto != Proto::None; }
+bool rs485CellFound() { return s_found; }
 
 bool rs485CellPresent() {
-  pump();
-  return s_link.proto != Proto::None && s_misses < RS485_MISSES_FOR_LOSS;
+  return s_found && s_misses < cellMissesForLoss(s_sample_ms, RS485_REPLY_TIMEOUT_MS,
+                                                 RS485_LOSS_MS, RS485_MISSES_MIN);
 }
 
 bool rs485CellAvailable() {
-  pump();
-  return s_fresh;
+  if (!s_fresh) return false;
+  s_fresh = false;
+  return true;
 }
 
-int32_t rs485CellReadRaw() {
-  s_fresh = false;
-  return s_last_mg;
-}
+int32_t rs485CellReadRaw() { return s_last_mg; }
 
 uint32_t rs485CellSampleMs() { return s_sample_ms; }
 uint8_t rs485CellFilterSize() { return s_filter_n; }
@@ -375,15 +355,12 @@ void rs485CellSetPace(uint32_t sample_ms, uint8_t filter_size) {
          s_filter_n);
 }
 
-void rs485CellTick() {
-  if (rs485CaptureActive()) pump();
-}
+void rs485CellTick() { pump(); }
 
 // ---- survey ----------------------------------------------------------------
 
 static const char *answerState(const Exchange &ex) {
   if (!ex.len) return "none";
-  if (ex.proto == Proto::Own) return cellOwnFrameOk(ex.rx, ex.len) ? "ok" : "sum";
   if (!cellMbFrameOk(ex.rx, ex.len)) return "crc";
   return (ex.rx[1] & CELL_MB_EXCEPTION_BIT) ? "exception" : "ok";
 }
@@ -423,31 +400,13 @@ static String surveyModbusRegisters() {
   String j = "[";
   for (uint16_t reg = 0; reg <= RS485_SURVEY_LAST_MB_REG; reg++) {
     Exchange ex;
-    ex.proto = Proto::Modbus;
     ex.weight = false;
-    ex.req_len = CELL_MB_REQUEST_LEN;
-    cellMbBuildRead(s_link.addr, reg, ex.req);
+    cellMbBuildRead(s_addr, reg, ex.req);
     exchange(&ex);
     const bool ok = strcmp(answerState(ex), "ok") == 0 && ex.len >= CELL_MB_REPLY_LEN;
     char name[8];
     snprintf(name, sizeof(name), "%04X", reg);
     noteRegister(j, name, ex, ok ? mbRegisterNote(reg, ex.rx + 3) : String());
-  }
-  return j + ']';
-}
-
-static String surveyOwnRegisters() {
-  String j = "[";
-  for (uint8_t reg : RS485_SURVEY_OWN_REGS) {
-    Exchange ex;
-    ex.proto = Proto::Own;
-    ex.weight = false;
-    ex.req_len = CELL_OWN_REQUEST_LEN;
-    cellOwnBuildRead(s_link.addr, reg, ex.req);
-    exchange(&ex);
-    char name[8];
-    snprintf(name, sizeof(name), "%02X", reg);
-    noteRegister(j, name, ex, String());
   }
   return j + ']';
 }
@@ -498,21 +457,20 @@ static String surveyBurst() {
   const uint32_t started = millis();
   for (uint8_t i = 0; i < RS485_BURST; i++) {
     Exchange ex;
-    weightExchange(s_link.proto, s_link.addr, &ex);
+    weightExchange(s_addr, &ex);
     CellReading r;
-    if (!ex.len || !parseWeight(s_link.proto, ex.rx, ex.len, &r)) continue;
+    if (!ex.len || !cellMbParseWeight(ex.rx, ex.len, &r)) continue;
     burstAdd(s, cellMicroToMg(r.micro, RS485_UNIT_IS_KG), r.stable, ex.latency_us);
   }
   return burstJson(s, millis() - started);
 }
 
 bool rs485CellSurvey() {
-  if (s_link.proto == Proto::None) return false;
+  if (!s_found) return false;
   // The running request's answer, if any, is dropped by the first exchange.
   s_waiting = false;
-  logSDf("RS485 survey: %s, %lu baud, address %u", protoName(s_link.proto),
-         (unsigned long)s_link.baud, s_link.addr);
-  const String regs = s_link.proto == Proto::Modbus ? surveyModbusRegisters() : surveyOwnRegisters();
+  logSDf("RS485 survey: modbus, %lu baud, address %u", (unsigned long)RS485_BAUD, s_addr);
+  const String regs = surveyModbusRegisters();
   const String burst = surveyBurst();
   s_survey_json = F("{\"regs\":");
   s_survey_json += regs;
@@ -548,12 +506,13 @@ String rs485CellStatusJson() {
   snprintf(b, sizeof(b),
            "{\"found\":%s,\"proto\":\"%s\",\"baud\":%lu,\"addr\":%u,\"unit\":\"%s\","
            "\"pace\":{\"ms\":%lu,\"n\":%u},\"capture\":\"%s\","
-           "\"counts\":{\"ok\":%lu,\"bad\":%lu,\"timeout\":%lu,\"exception\":%lu}",
-           s_link.proto != Proto::None ? "true" : "false", protoName(s_link.proto),
-           (unsigned long)s_link.baud, s_link.addr, RS485_UNIT_IS_KG ? "kg" : "g",
+           "\"counts\":{\"ok\":%lu,\"stale\":%lu,\"bad\":%lu,\"timeout\":%lu,"
+           "\"exception\":%lu}",
+           s_found ? "true" : "false", s_found ? "modbus" : "none",
+           (unsigned long)(s_found ? RS485_BAUD : 0), s_addr, RS485_UNIT_IS_KG ? "kg" : "g",
            (unsigned long)s_sample_ms, s_filter_n, rs485CaptureStateName(),
-           (unsigned long)s_cnt.ok, (unsigned long)s_cnt.bad, (unsigned long)s_cnt.timeout,
-           (unsigned long)s_cnt.exception);
+           (unsigned long)s_cnt.ok, (unsigned long)s_cnt.stale, (unsigned long)s_cnt.bad,
+           (unsigned long)s_cnt.timeout, (unsigned long)s_cnt.exception);
   j += b;
   appendLast(j);
   j += F(",\"probe\":");

@@ -60,6 +60,17 @@ static bool nauBegin(TwoWire* wire, void (*calibration_wait_cb)()) {
 bool scaleHardwareBegin(TwoWire* wire, void (*calibration_wait_cb)()) {
   nau_wire = wire;
 
+  // A cell found before comes back on its own: the NAU7802 and HX711 probes
+  // in front of it would only cost the loop time.
+  if (s_adc == ScaleAdc::Rs485) {
+    if (rs485CellBegin()) return true;
+    s_adc = ScaleAdc::None;
+    return false;
+  }
+  // Only a scale that has no ADC yet looks on J7. One that lost its NAU7802
+  // or HX711 recovers exactly as before the RS485 cell existed.
+  const bool try_rs485 = s_adc == ScaleAdc::None;
+
   // Asked separately so the two failure modes can be told apart. begin() also
   // returns false for a chip that answers and then refuses to start, and the
   // caller prints a different line for each.
@@ -72,10 +83,12 @@ bool scaleHardwareBegin(TwoWire* wire, void (*calibration_wait_cb)()) {
     s_adc = ScaleAdc::Hx711;
     return true;
   }
-  Serial.println("No HX711 on pins 5/6, trying an RS485 cell on J7");
-  if (rs485CellBegin(calibration_wait_cb)) {
-    s_adc = ScaleAdc::Rs485;
-    return true;
+  if (try_rs485) {
+    Serial.println("No HX711 on pins 5/6, trying an RS485 cell on J7");
+    if (rs485CellBegin()) {
+      s_adc = ScaleAdc::Rs485;
+      return true;
+    }
   }
   s_adc = ScaleAdc::None;
   return false;

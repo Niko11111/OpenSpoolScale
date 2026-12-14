@@ -32,6 +32,6 @@ bool scaleHardwarePowerDown();
 uint32_t scaleHardwareSampleMs();
 uint8_t scaleHardwareFilterSize();
 
-// Every loop pass. Only an RS485 cell does anything here, and only while a
-// step capture runs; the other ADCs are left alone.
+// Every loop pass. Only an RS485 cell does anything here: its requests and
+// answers run from this call alone. The other ADCs are left alone.
 void scaleHardwareTick();

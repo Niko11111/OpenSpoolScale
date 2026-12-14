@@ -1,7 +1,8 @@
 """Compile the production RS485 load cell frame rules and read the decisions
-back: requests and checksums match the examples in the maker's datasheets,
-both answer formats decode to the documented weights, and a frame with a
-wrong checksum never passes as a reading (services/rs485_cell_rules.h)."""
+back: requests and checksums match the examples in the maker's Modbus
+datasheet, its answers decode to the documented weights, a frame with a wrong
+checksum, code or length never passes as a reading, and the driver's two
+timing decisions hold (services/rs485_cell_rules.h)."""
 import subprocess
 import tempfile
 from pathlib import Path
@@ -44,45 +45,50 @@ int main() {
   memcpy(bad, neg, sizeof(neg));
   bad[6] ^= 0x01;
   assert(!cellMbParseWeight(bad, sizeof(bad), &r));
-  // Too short, or not a read answer.
+  // Too short, not a read answer, or the wrong byte count, each with a
+  // CRC that is right for what was sent.
   assert(!cellMbParseWeight(neg, sizeof(neg) - 1, &r));
+  uint8_t other[sizeof(neg)];
+  memcpy(other, neg, sizeof(neg));
+  other[1] = 0x04;
+  uint16_t crc = cellMbCrc(other, 7);
+  other[7] = (uint8_t)(crc & 0xFF);
+  other[8] = (uint8_t)(crc >> 8);
+  assert(!cellMbParseWeight(other, sizeof(other), &r));
+  memcpy(other, neg, sizeof(neg));
+  other[2] = 0x02;
+  crc = cellMbCrc(other, 7);
+  other[7] = (uint8_t)(crc & 0xFF);
+  other[8] = (uint8_t)(crc >> 8);
+  assert(!cellMbParseWeight(other, sizeof(other), &r));
+
+  // The first cell's own answer (12.12.2026): 01 03 04 11 40 01 3C FF 5A,
+  // -0.0316 kg, stable, four decimals.
+  const uint8_t first[] = { 0x01, 0x03, 0x04, 0x11, 0x40, 0x01, 0x3C, 0xFF, 0x5A };
+  assert(cellMbParseWeight(first, sizeof(first), &r));
+  assert(r.micro == -31600 && r.stable && r.decimals == 4);
+  // Positive and moving: sign and standstill nibbles both zero.
+  uint8_t moving[sizeof(first)];
+  memcpy(moving, first, sizeof(first));
+  moving[3] = 0x00;
+  crc = cellMbCrc(moving, 7);
+  moving[7] = (uint8_t)(crc & 0xFF);
+  moving[8] = (uint8_t)(crc >> 8);
+  assert(cellMbParseWeight(moving, sizeof(moving), &r));
+  assert(r.micro == 31600 && !r.stable);
+  // Seven decimals do not fit millionths and are refused.
+  moving[4] = 0x71;
+  crc = cellMbCrc(moving, 7);
+  moving[7] = (uint8_t)(crc & 0xFF);
+  moving[8] = (uint8_t)(crc >> 8);
+  assert(!cellMbParseWeight(moving, sizeof(moving), &r));
 
   // Length of an answer from its head: reply or exception.
   assert(cellMbExpectedLen(neg, 3) == CELL_MB_REPLY_LEN);
   const uint8_t exc[] = { 0x01, 0x83, 0x02 };
   assert(cellMbExpectedLen(exc, 2) == CELL_MB_EXCEPTION_LEN);
   assert(cellMbExpectedLen(neg, 1) == 0);
-
-  // Own protocol: read weight at address 1 and the broadcast "00 05 02 05 0C".
-  uint8_t own[CELL_OWN_REQUEST_LEN];
-  cellOwnBuildRead(1, CELL_OWN_REG_WEIGHT, own);
-  const uint8_t own1[] = { 0x01, 0x05, 0x02, 0x05, 0x0D };
-  assert(memcmp(own, own1, sizeof(own1)) == 0);
-  cellOwnBuildRead(CELL_OWN_BROADCAST, CELL_OWN_REG_WEIGHT, own);
-  const uint8_t own0[] = { 0x00, 0x05, 0x02, 0x05, 0x0C };
-  assert(memcmp(own, own0, sizeof(own0)) == 0);
-  // Its zero write example "00 63 06 03 6C" carries the same sum.
-  const uint8_t own_zero[] = { 0x00, 0x63, 0x06, 0x03, 0x6C };
-  assert(cellOwnFrameOk(own_zero, sizeof(own_zero)));
-
-  // The datasheet prints "01 06 02 02 64 00 00 a7 36" and calls it negative.
-  // Its sum only holds with 84 in place of 64: bit 7 set, the sign the text
-  // names. Division code 4 = 0.002, 0xA7 = 167 divisions: -0.334.
-  const uint8_t own_neg[] = { 0x01, 0x06, 0x02, 0x02, 0x84, 0x00, 0x00, 0xA7, 0x36 };
-  assert(cellOwnParseWeight(own_neg, sizeof(own_neg), &r));
-  assert(r.micro == -334000 && r.stable);
-  const uint8_t own_typo[] = { 0x01, 0x06, 0x02, 0x02, 0x64, 0x00, 0x00, 0xA7, 0x36 };
-  assert(!cellOwnParseWeight(own_typo, sizeof(own_typo), &r));
-  // Second example, address 2: status 0x42 stable, code 6 = 0.01, 0x5F = 95.
-  const uint8_t own_pos[] = { 0x02, 0x06, 0x02, 0x42, 0x06, 0x00, 0x00, 0x5F, 0xB1 };
-  assert(cellOwnParseWeight(own_pos, sizeof(own_pos), &r));
-  assert(r.micro == 950000 && r.stable);
-  // Division code F is not in the table.
-  uint8_t own_f[sizeof(own_pos)];
-  memcpy(own_f, own_pos, sizeof(own_pos));
-  own_f[4] = 0x0F;
-  own_f[8] = cellOwnSum(own_f, 8);
-  assert(!cellOwnParseWeight(own_f, sizeof(own_f), &r));
+  assert(cellMbExpectedLen(neg, 2) == 0);
 
   // Units: a kilogram cell gives milligrams one to one, a gram cell a
   // thousandth, and nothing overflows the raw count.
@@ -90,6 +96,21 @@ int main() {
   assert(cellMicroToMg(1000000, false) == 1000);
   assert(cellMicroToMg(-334000, true) == -334000);
   assert(cellMicroToMg(1LL << 40, true) == INT32_MAX);
+  assert(cellMicroToMg(-(1LL << 40), true) == INT32_MIN);
+
+  // Loss after about a second of silence: ten misses at the 100 ms pace,
+  // where the 100 ms reply timeout spaces them alike; at a 20 ms pace the
+  // timeout still spaces them, and a slow pace keeps the floor of three.
+  assert(cellMissesForLoss(100, 100, 1000, 3) == 10);
+  assert(cellMissesForLoss(20, 100, 1000, 3) == 10);
+  assert(cellMissesForLoss(1000, 100, 1000, 3) == 3);
+  assert(cellMissesForLoss(0, 0, 1000, 3) == 3);
+
+  // Fresh up to two intervals in the UART; after a 5 s stall it is not.
+  assert(cellAnswerFresh(100, 100, 2));
+  assert(cellAnswerFresh(200, 100, 2));
+  assert(!cellAnswerFresh(201, 100, 2));
+  assert(!cellAnswerFresh(5000, 100, 2));
   return 0;
 }
 """
