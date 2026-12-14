@@ -7,6 +7,7 @@
 // mode as a choice - or says that it is set at the scale. A row the device
 // alone shows (SIDES_DEVICE: drying, which has a tab of its own) is left out.
 #include "web/pages/page_config_scale.h"
+#include "web/pages/page_scale_rs485.h"
 
 #include <Arduino.h>
 #include <WebServer.h>
@@ -354,4 +355,5 @@ void configScaleRoutes(WebServer& srv) {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
     postLastUsed(srv);
   });
+  scaleRs485Routes(srv);
 }

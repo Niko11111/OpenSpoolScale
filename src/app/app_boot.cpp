@@ -272,7 +272,7 @@ void appSetup() {
     Serial.println("Scale switched off in the settings, no ADC probed");
     logSD("Scale switched off in the settings, no ADC probed");
   } else {
-    Serial.print("Looking for NAU7802, then HX711... ");
+    Serial.print("Looking for NAU7802, then HX711, then RS485... ");
     if (scaleHardwareBegin(&I2C_EXT, [](){
       Serial.print(".");
       delay(100);
