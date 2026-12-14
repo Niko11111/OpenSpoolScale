@@ -85,7 +85,8 @@ rise. `python3 scripts/check_conventions.py --verbose` lists every finding.
   `emit`), see [tools/FRENCH_TRANSLATION.md](tools/FRENCH_TRANSLATION.md).
   Translate from where the text sits in the code, and keep it no wider than
   German and English.
-- German uses real umlauts. Comments are English.
+- German uses real umlauts. Comments and log lines are English, the keys in
+  a log line too (`spools=12 ms=310`, not `spulen=12 dauer_ms=310`).
 - A conflict in `src/lang.cpp` is never resolved by keeping both sides.
 
 **NFC and I2C**
