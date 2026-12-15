@@ -8,6 +8,7 @@
 #include "hardware/sd_logger.h"
 #include "http_progress.h"
 #include "tag_uid.h"
+#include "services/app_store.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
@@ -29,6 +30,14 @@
 
 static bool hasBaseUrl(const char* base_url) {
   return base_url && strlen(base_url) > 4;
+}
+
+// The app backend: an address that starts with app:// is answered from the
+// inventory the phone app pushed, not from the network. appPath() is what
+// follows the base URL, "/api/v1/spool/7".
+static inline bool isAppUrl(const String& url) { return appStoreUrl(url.c_str()); }
+static inline const char* appPath(const String& url) {
+  return url.c_str() + strlen(APP_STORE_BASE);
 }
 
 // Every request to Spoolman starts here, so the access the user set up goes
@@ -63,6 +72,7 @@ static void smBegin(BackendHttp& http, const String& url) {
 }
 
 static int patchJson(const String& url, const String& body, uint32_t timeout_ms) {
+  if (isAppUrl(url)) return appStoreRequest("PATCH", appPath(url), body.c_str(), nullptr);
   BackendHttp http;
   smBegin(http, url);
   http.addHeader("Content-Type", "application/json");
@@ -73,6 +83,7 @@ static int patchJson(const String& url, const String& body, uint32_t timeout_ms)
 }
 
 static int putJson(const String& url, const String& body, uint32_t timeout_ms) {
+  if (isAppUrl(url)) return appStoreRequest("PUT", appPath(url), body.c_str(), nullptr);
   BackendHttp http;
   smBegin(http, url);
   http.addHeader("Content-Type", "application/json");
@@ -83,6 +94,7 @@ static int putJson(const String& url, const String& body, uint32_t timeout_ms) {
 }
 
 static int postJson(const String& url, const String& body, uint32_t timeout_ms) {
+  if (isAppUrl(url)) return appStoreRequest("POST", appPath(url), body.c_str(), nullptr);
   BackendHttp http;
   smBegin(http, url);
   http.addHeader("Content-Type", "application/json");
@@ -100,6 +112,7 @@ static int postJson(const String& url, const String& body, uint32_t timeout_ms) 
 static int postJsonDoc(const String& url, const String& body, JsonDocument& doc,
                        uint32_t timeout_ms, DeserializationError* out_err) {
   if (out_err) *out_err = DeserializationError::Ok;
+  if (isAppUrl(url)) return appStoreRequest("POST", appPath(url), body.c_str(), &doc);
 
   BackendHttp http;
   smBegin(http, url);
@@ -117,6 +130,7 @@ static int postJsonDoc(const String& url, const String& body, JsonDocument& doc,
 }
 
 static int deleteReq(const String& url, uint32_t timeout_ms) {
+  if (isAppUrl(url)) return appStoreRequest("DELETE", appPath(url), nullptr, nullptr);
   BackendHttp http;
   smBegin(http, url);
   http.setTimeout(timeout_ms);
@@ -128,6 +142,10 @@ static int deleteReq(const String& url, uint32_t timeout_ms) {
 static int getJson(const String& url, JsonDocument& doc, uint32_t timeout_ms,
                    JsonDocument* filter, DeserializationError* out_err) {
   if (out_err) *out_err = DeserializationError::Ok;
+  if (isAppUrl(url)) {
+    const int c = appStoreRequest("GET", appPath(url), nullptr, &doc, filter);
+    return c;
+  }
 
   BackendHttp http;
   smBegin(http, url);
@@ -161,6 +179,8 @@ static int getJson(const String& url, JsonDocument& doc, uint32_t timeout_ms,
 int spoolmanGetStreamed(const char* base_url, const char* path, uint32_t timeout_ms,
                         SpoolmanBodyReader read, void* ctx) {
   if (!hasBaseUrl(base_url) || !path || !read) return -1;
+  // The filament database is the server's own; the app has none to stream.
+  if (appStoreUrl(base_url)) return 404;
   BackendHttp http;
   smBegin(http, String(base_url) + path);
   http.setTimeout(timeout_ms);
@@ -272,6 +292,7 @@ int spoolmanFindSpoolByExtraField(const char* base_url, const char* key, const c
 
 int spoolmanHasTagApi(const char* base_url, uint32_t timeout_ms) {
   if (!hasBaseUrl(base_url)) return -1;
+  if (appStoreUrl(base_url)) return appStoreRequest("GET", "/api/v1/tag/reader", nullptr, nullptr);
   // The reader registry is the cheapest thing to ask for: it takes no
   // parameters, changes nothing, and answers an empty list on a server that
   // has the feature and 404 on one that does not. Asking /api/v1/info instead
@@ -355,6 +376,7 @@ int spoolmanGetSpoolFieldsJson(const char* base_url, JsonDocument& doc,
 
 int spoolmanGetHealthCode(const char* base_url, uint32_t timeout_ms) {
   if (!hasBaseUrl(base_url)) return -1;
+  if (appStoreUrl(base_url)) return appStoreRequest("GET", "/api/v1/health", nullptr, nullptr);
 
   BackendHttp http;
   smBegin(http, String(base_url) + "/api/v1/health");
@@ -379,6 +401,10 @@ bool spoolmanIsReachable(const char* base_url, uint32_t timeout_ms) {
 bool spoolmanGetVersion(const char* base_url, char* out_version, size_t out_size, uint32_t timeout_ms) {
   if (out_version && out_size > 0) out_version[0] = '\0';
   if (!hasBaseUrl(base_url) || !out_version || out_size == 0) return false;
+  if (appStoreUrl(base_url)) {
+    snprintf(out_version, out_size, "app");
+    return true;
+  }
 
   BackendHttp http;
   smBegin(http, String(base_url) + "/api/v1/info");
@@ -419,6 +445,7 @@ int spoolmanGetBaseUrlSetting(const char* base_url, char* out, size_t out_size,
 
 int spoolmanCountActiveSpools(const char* base_url, uint32_t timeout_ms) {
   if (!hasBaseUrl(base_url)) return -1;
+  if (appStoreUrl(base_url)) return appStoreActiveCount(nullptr);
 
   // Spoolman reports the total in a header, so asking for a single spool is
   // enough: about 1 kB instead of the whole inventory, which is 176 kB with
@@ -450,6 +477,10 @@ int spoolmanInventoryStamp(const char* base_url, int* out_count, int* out_witnes
   if (out_count)      *out_count = -1;
   if (out_witness_id) *out_witness_id = 0;
   if (!hasBaseUrl(base_url) || !out_count || !out_witness_id) return -1;
+  if (appStoreUrl(base_url)) {
+    *out_count = appStoreActiveCount(out_witness_id);
+    return *out_count < 0 ? 503 : 200;
+  }
 
   // The same small request as the count above, sorted so the one spool that
   // comes back is the newest: a spool added and another archived leaves the
@@ -495,6 +526,8 @@ int spoolmanCreateSpool(const char* base_url, int filament_id, float initial_wei
                         float spool_weight, float remaining_weight, int* out_spool_id, uint32_t timeout_ms) {
   if (out_spool_id) *out_spool_id = 0;
   if (!hasBaseUrl(base_url) || filament_id <= 0) return -1;
+  // Spools and filaments are created in the app, which owns the catalogue.
+  if (appStoreUrl(base_url)) return 501;
 
   BackendHttp http;
   smBegin(http, String(base_url) + "/api/v1/spool");

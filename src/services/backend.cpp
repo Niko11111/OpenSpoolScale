@@ -11,6 +11,7 @@
 #include "services/access_stamp.h"
 #include "services/app_settings.h"
 #include "services/backend_profiles.h"
+#include "services/app_store.h"
 #include "services/bambuddy_api.h"
 #include "lang.h"
 #include "services/prefs_store.h"
@@ -43,6 +44,7 @@ static char    s_sm_bind[64]    = "";   // the address the secret was entered fo
 void backendComposeBase(char* out, size_t n, const char* host) {
   if (!out || n == 0) return;
   if (!host || !host[0])                     out[0] = '\0';
+  else if (strcasecmp(host, APP_STORE_HOST) == 0) snprintf(out, n, "%s", APP_STORE_BASE);
   else if (strncasecmp(host, "https://", 8) == 0) snprintf(out, n, "%s", host);
   else                                       snprintf(out, n, "http://%s", host);
 }

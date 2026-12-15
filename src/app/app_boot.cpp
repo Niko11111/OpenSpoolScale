@@ -26,6 +26,7 @@
 #include "hardware/sound.h"
 #include "services/ams_source.h"
 #include "services/app_settings.h"
+#include "services/app_store.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
 #include "services/breadcrumb.h"
@@ -212,6 +213,9 @@ void appSetup() {
   amsSourceLoadSettings();
   // The remembered networks, read beside the stored one; after initSD() as well.
   wifiKnownBoot();
+  // The inventory the phone app pushed; mounted at boot so that the first
+  // lookup after power-up does not pay for it.
+  appStoreInit();
 
   displayHardwareBegin(resetActivityTimer);
   // The palette, before anything is drawn: every UI_COL_* is read when an

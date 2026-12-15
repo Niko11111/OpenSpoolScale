@@ -31,6 +31,7 @@
 #include "services/server_refusal.h"
 #include "services/settings_registry.h"
 #include "web/web_access.h"
+#include "web/web_appsync.h"
 #include "web/web_jobs.h"
 #include "web/pages/page_backend_embed.h"
 #include "web/pages/page_backend_marks.h"
@@ -601,6 +602,7 @@ static void routes(WebServer &srv) {
   backendSetsRoutes(srv);
   backendOnlineRoutes(srv);
 
+  webAppSyncRoutes(srv);
   // Switching the backend. Only the intent is recorded: this runs in the loop
   // task, already deep in the WebServer stack, and backendApplyMode() rebuilds
   // screens and makes requests of its own. appLoop() carries it out.
