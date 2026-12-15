@@ -13,6 +13,7 @@
 #include "services/label_printer.h"
 #include "ui/info_popup.h"
 #include "ui/loading_overlay.h"
+#include "ui/printer_screen.h"
 #include "ui/theme.h"
 #include "ui_common.h"
 
@@ -373,17 +374,17 @@ void handleBleDevicesDeferredActions() {
     const int index = ble_card_set_printer_pending;
     ble_card_set_printer_pending = -1;
     closeBleDeviceCard();
+    LabelPrinterPick pick = LP_PICK_SAVED;
     if (index >= 0 && index < ble_device_count) {
-      LabelPrinterConfig c = labelPrinterLoadConfig();
-      snprintf(c.name, sizeof(c.name), "%s", ble_devices[index].name);
-      snprintf(c.address, sizeof(c.address), "%s", ble_devices[index].address);
-      if (!labelPrinterSaveConfig(c)) showInfoPopup(STR_PRN_TITLE, STR_ERR_SAVE, INFO_WARN);
-      logSDf("BTN: BleDevices -> printer is %s", c.address);
+      pick = labelPrinterUseDevice(ble_devices[index].name, ble_devices[index].address);
+      logSDf("BTN: BleDevices -> printer is %s", ble_devices[index].address);
     }
     if (scr_ble_devices) {
       buildBleDevicesScreen();
       lv_obj_clear_flag(scr_ble_devices, LV_OBJ_FLAG_HIDDEN);
     }
+    // After the rebuild, so it stands over the new list.
+    printerDevicePicked(pick);
   }
   if (ble_card_forget_printer_pending) {
     ble_card_forget_printer_pending = false;

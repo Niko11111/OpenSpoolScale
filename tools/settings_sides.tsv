@@ -116,13 +116,14 @@ off_min	device	ui/display_screen.cpp	-	follows with section Display/Sound
 opt_wr_weight	both	ui/tag_settings_screen.cpp	web/pages/page_tags_opts.cpp:/api/tagopts
 osm_tag	internal	-	-	the tag field of an older firmware, read once to move it
 pn7160tune	internal	-	-	reader tuning, set from the maintenance tools
-printer_addr	both	ui/ble_devices_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/device
+printer_addr	both	ui/ble_devices_screen.cpp:labelPrinterUseDevice	web/pages/page_printer.cpp:/api/printer/device
 printer_ask	device	ui/printer_screen.cpp:labelPrinterSetAskFirst	-	follows with the Printer page
 printer_cl	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/calib
 printer_cw	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/calib
 printer_h	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/media
+printer_known	both	ui/printer_screen.cpp:labelPrinterUseDevice	web/pages/page_printer.cpp:labelPrinterUseDevice
 printer_model	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/model
-printer_name	both	ui/ble_devices_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/device
+printer_name	both	ui/ble_devices_screen.cpp:labelPrinterUseDevice	web/pages/page_printer.cpp:/api/printer/device
 printer_w	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/media
 px*	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/offset
 rst_boots	internal	-	-	NFC reset bookkeeping

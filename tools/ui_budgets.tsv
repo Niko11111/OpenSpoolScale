@@ -209,6 +209,7 @@ STR_COPY_CARD_CREATE	18	150	NEVER	src/ui/copy_confirm_popup.cpp 170 px answer bu
 STR_TAGNEW_DENSITY_BTN	18	120	NEVER	src/ui/tag_create_popup.cpp 140 px answer button (TCP_ANSWER_W), 10 px air each side
 STR_BT_DEVICES	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, text_w 320
 STR_PRN_TITLE	14	90	NEVER	src/ui/ble_devices_screen.cpp the role in a row arrow slot
+STR_PRN_KNOWN	18	364	NEVER	src/ui/choice_grid.cpp grid title, CG_BOX_W 460 less the close button on both sides
 STR_PRN_NONE	12	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn sub, text_w 320
 STR_PRN_DEVICE	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
 STR_PRN_MODEL	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320

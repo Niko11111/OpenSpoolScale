@@ -6,6 +6,7 @@
 
 #include "hardware/sd_logger.h"
 #include "lang.h"
+#include "services/known_printers.h"
 #include "services/niimbot.h"
 #include "services/phomemo_m_series.h"
 #include "services/prefs_store.h"
@@ -19,6 +20,7 @@
 #define LP_KEY_W     "printer_w"
 #define LP_KEY_H     "printer_h"
 #define LP_KEY_ASK   "printer_ask"
+#define LP_KEY_KNOWN "printer_known"
 // The last unchecked size picked, which the print sheet's size button keeps
 // in its round next to the checked ones (Nikolai, 18.11.2026).
 #define LP_KEY_CUSTOM_W "printer_cw"
@@ -246,8 +248,42 @@ LabelPrinterConfig labelPrinterLoadConfig() {
   return s_config;
 }
 
+static KnownPrinter knownFrom(const LabelPrinterConfig& c) {
+  KnownPrinter p{};
+  snprintf(p.name, sizeof(p.name), "%s", c.name);
+  snprintf(p.address, sizeof(p.address), "%s", c.address);
+  p.model = c.model;
+  p.media_width_mm = s_want_w;
+  p.media_length_mm = s_want_l;
+  return p;
+}
+
+static KnownPrinters& knownPrinters() {
+  static KnownPrinters s_known{};
+  static bool s_known_loaded = false;
+  if (s_known_loaded) return s_known;
+  knownPrintersParse(prefsGetString(LP_KEY_KNOWN, "").c_str(), &s_known);
+  // A printer set up before the scale remembered any belongs to them too.
+  const LabelPrinterConfig c = labelPrinterLoadConfig();
+  if (!knownPrintersFind(s_known, c.address)) knownPrintersRemember(&s_known, knownFrom(c));
+  s_known_loaded = true;
+  return s_known;
+}
+
+const KnownPrinters& labelPrinterKnown() { return knownPrinters(); }
+
+static bool saveKnownPrinters() {
+  char text[KNOWN_PRINTERS_TEXT_MAX];
+  knownPrintersFormat(knownPrinters(), text, sizeof(text));
+  // Every save of a setting comes by here; the flash is written for a change.
+  if (prefsGetString(LP_KEY_KNOWN, "") == text) return true;
+  return prefsPutString(LP_KEY_KNOWN, text);
+}
+
 bool labelPrinterSaveConfig(const LabelPrinterConfig& in) {
   const LabelPrinterConfig before = labelPrinterLoadConfig();
+  // Read while the printer before is still the one in effect.
+  KnownPrinters& known = knownPrinters();
   // A size other than the one in effect is a new pick; the same size with
   // another model is not, and leaves the picked one as it was.
   const uint16_t want_w = s_want_w, want_l = s_want_l;
@@ -274,8 +310,12 @@ bool labelPrinterSaveConfig(const LabelPrinterConfig& in) {
     ok = prefsPutInt(LP_KEY_CUSTOM_W, s_want_w) && ok;
     ok = prefsPutInt(LP_KEY_CUSTOM_L, s_want_l) && ok;
   }
-  if (ok) { s_config = c; s_loaded = true; }
-  else { s_want_w = want_w; s_want_l = want_l; }
+  if (ok) {
+    s_config = c;
+    s_loaded = true;
+    knownPrintersRemember(&known, knownFrom(c));
+    if (!saveKnownPrinters()) logSD("Printer: remembered printers NOT saved");
+  } else { s_want_w = want_w; s_want_l = want_l; }
   logSDf("Printer: config %s %s '%s' %ux%u mm offset %d (%d) %s",
          labelPrinterProfile(c.model).name, c.address[0] ? c.address : "-", c.name,
          (unsigned)c.media_width_mm, (unsigned)c.media_length_mm, (int)c.x_offset,
@@ -295,9 +335,36 @@ bool labelPrinterIsTape(LabelPrinterModel model) {
 
 bool labelPrinterForget() {
   LabelPrinterConfig c = labelPrinterLoadConfig();
+  const LabelPrinterConfig before = c;
   c.address[0] = '\0';
   c.name[0] = '\0';
-  return labelPrinterSaveConfig(c);
+  if (!labelPrinterSaveConfig(c)) return false;
+  knownPrintersForget(&knownPrinters(), before.address);
+  return saveKnownPrinters();
+}
+
+LabelPrinterPick labelPrinterUseDevice(const char* name, const char* address) {
+  LabelPrinterConfig c = labelPrinterLoadConfig();
+  snprintf(c.name, sizeof(c.name), "%s", name);
+  snprintf(c.address, sizeof(c.address), "%s", address);
+  const KnownPrinter* known = knownPrintersFind(knownPrinters(), address);
+  const LabelPrinterModel model = known ? known->model : knownPrinterModelFromName(name);
+  const uint16_t want_w = s_want_w, want_l = s_want_l;
+  if (known) {
+    // The picked size too: the save takes a size for a new pick only when it
+    // differs from the one in effect, which the printer before may share.
+    c.media_width_mm = s_want_w = known->media_width_mm;
+    c.media_length_mm = s_want_l = known->media_length_mm;
+  }
+  if (model != LP_MODEL_NONE) c.model = model;
+  logSDf("Printer: %s is %s", address, known ? "remembered" : model != LP_MODEL_NONE
+         ? "new, its name says the model" : "new, its model is open");
+  if (!labelPrinterSaveConfig(c)) {
+    s_want_w = want_w;
+    s_want_l = want_l;
+    return LP_PICK_NOT_SAVED;
+  }
+  return model == LP_MODEL_NONE ? LP_PICK_MODEL_OPEN : LP_PICK_SAVED;
 }
 
 bool labelPrinterIsDevice(const char* address) {

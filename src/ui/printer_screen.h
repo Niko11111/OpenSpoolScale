@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "services/label_layout.h"
+#include "services/label_printer.h"
 
 // ============================================================
 //  LABEL PRINTER
@@ -21,6 +22,12 @@
 
 void buildPrinterScreen();
 void closePrinterScreen();
+// The grid of models over whatever screen is up: a printer picked for the
+// first time does not say which model it is. From the loop or a callback.
+void printerAskModel();
+// Says what picking a device came to: a popup when it was not saved, the
+// model grid when the model is open.
+void printerDevicePicked(LabelPrinterPick pick);
 void handlePrinterDeferredActions();
 // What the last test print came back with, as a StringID, or -1 for none
 // since boot. The browser page shows it; the device shows a popup.

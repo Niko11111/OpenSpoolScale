@@ -117,8 +117,19 @@ bool labelPrinterConfigured(const LabelPrinterConfig& config);
 // The models we have on the desk and test every label feature on first; the
 // manual's page of recommended printers names the same ones.
 bool labelPrinterRecommended(LabelPrinterModel model);
-// Drops the device, keeps model and label size.
+// Drops the device, also from the remembered ones; keeps model and label size.
 bool labelPrinterForget();
+
+enum LabelPrinterPick : uint8_t {
+  LP_PICK_SAVED = 0,       // with the model remembered or read off the name
+  LP_PICK_MODEL_OPEN,      // saved, but whoever picked it has to name the model
+  LP_PICK_NOT_SAVED,
+};
+// Makes a device the printer. One used before brings back its own model and
+// label stock; a new one that does not give its model away keeps the model set.
+LabelPrinterPick labelPrinterUseDevice(const char* name, const char* address);
+// The printers used so far, the current one included, the last used first.
+const struct KnownPrinters& labelPrinterKnown();
 // True when this address is the picked printer.
 bool labelPrinterIsDevice(const char* address);
 

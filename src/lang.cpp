@@ -5033,6 +5033,7 @@ const char* const STRINGS[][3] = {
   { "--:--",
     "--:--",
     "--:--" },  // STR_AMSV_CLOCK_NONE
+  { "Gemerkte Drucker", "Saved printers", "Imprimantes mémorisées" },  // STR_PRN_KNOWN
 };
 
 StringID tagWriteResultString(uint8_t code) {

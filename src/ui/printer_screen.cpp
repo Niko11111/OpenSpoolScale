@@ -11,6 +11,7 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/ble_service.h"
+#include "services/known_printers.h"
 #include "services/label_layout.h"
 #include "services/label_printer.h"
 #include "services/label_qr_fix.h"
@@ -169,7 +170,7 @@ static void modelPicked(int index) {
 
 // Every model in the table's order: recommended ones say so, experimental
 // ones warn.
-static void showModelPicker() {
+void printerAskModel() {
   const LabelPrinterModel now = labelPrinterLoadConfig().model;
   ChoiceCard cards[CHOICE_GRID_MAX] = {};
   int current = -1;
@@ -188,6 +189,43 @@ static void showModelPicker() {
     if (p.model == now) current = i;
   }
   showChoiceGrid(STR_PRN_MODEL, cards, n, current, 3, modelPicked);
+}
+
+void printerDevicePicked(LabelPrinterPick pick) {
+  if (pick == LP_PICK_NOT_SAVED) showInfoPopup(STR_PRN_TITLE, STR_ERR_SAVE, INFO_WARN);
+  else if (pick == LP_PICK_MODEL_OPEN) printerAskModel();
+}
+
+// The printers in the grid, in its order; the card after them is the search.
+static KnownPrinters s_known_offer{};
+
+static void knownPicked(int index) {
+  if (index < 0) return;
+  if (index >= s_known_offer.count) { show_ble_devices_pending = true; return; }
+  const KnownPrinter& p = s_known_offer.item[index];
+  logSDf("BTN: Printer -> remembered printer %s", p.address);
+  const LabelPrinterPick pick = labelPrinterUseDevice(p.name, p.address);
+  rebuild();
+  printerDevicePicked(pick);
+}
+
+// The printers used so far, one tap each, and the way to a new one.
+static void showKnownPicker() {
+  s_known_offer = labelPrinterKnown();
+  ChoiceCard cards[KNOWN_PRINTERS_MAX + 1] = {};
+  int current = -1;
+  for (int i = 0; i < s_known_offer.count; i++) {
+    const KnownPrinter& p = s_known_offer.item[i];
+    cards[i].caption = p.name[0] ? p.name : p.address;
+    snprintf(cards[i].value, sizeof(cards[i].value), "%s", labelPrinterProfile(p.model).name);
+    cards[i].enabled = true;
+    if (labelPrinterIsDevice(p.address)) current = i;
+  }
+  ChoiceCard& search = cards[s_known_offer.count];
+  search.caption = "";
+  copyT(search.value, sizeof(search.value), STR_BT_SCAN_WEB);
+  search.enabled = true;
+  showChoiceGrid(STR_PRN_KNOWN, cards, s_known_offer.count + 1, current, 2, knownPicked);
 }
 
 void printerMediaText(char* buf, size_t n, uint16_t width_mm, uint16_t length_mm) {
@@ -268,15 +306,19 @@ void buildPrinterScreen() {
   const bool have = labelPrinterConfigured(c);
   lv_obj_t *list = buildOptionList(scr_printer);
 
-  // The device: what was picked on the device card, and the way there.
+  // The device: the remembered printers once there is another one to change
+  // to, the device list until then.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_PRN_DEVICE);
     char buf_s[64];
     if (!have) copyT(buf_s, sizeof(buf_s), STR_PRN_DEVICE_NONE);
     else snprintf(buf_s, sizeof(buf_s), "%s  %s", c.name[0] ? c.name : T(STR_BT_UNNAMED), c.address);
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_BLUETOOTH, buf_t, buf_s, have);
     lv_obj_add_event_cb(btn, [](lv_event_t *e){
-      logSD("BTN: Printer -> Devices");
-      show_ble_devices_pending = true;
+      const int others = labelPrinterKnown().count -
+                         (labelPrinterConfigured(labelPrinterLoadConfig()) ? 1 : 0);
+      logSDf("BTN: Printer -> %s", others > 0 ? "remembered printers" : "Devices");
+      if (others > 0) showKnownPicker();
+      else show_ble_devices_pending = true;
     }, LV_EVENT_CLICKED, NULL); }
 
   // The model, picked from a grid.
@@ -287,7 +329,7 @@ void buildPrinterScreen() {
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_SETTINGS, buf_t, buf_s);
     lv_obj_add_event_cb(btn, [](lv_event_t *e){
       logSD("BTN: Printer -> model grid");
-      showModelPicker();
+      printerAskModel();
     }, LV_EVENT_CLICKED, NULL); }
 
   // The label stock, picked from a grid of what the model takes. On

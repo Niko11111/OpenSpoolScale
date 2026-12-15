@@ -1,6 +1,6 @@
 #pragma once
 
-#define FW_VERSION "v0.9.4-beta.3"
+#define FW_VERSION "v0.9.4-beta.4"
 #define DONATION_URL "ko-fi.com/formfollowsfunction"
 
 // Backlight PWM duty on GPIO45, 8 bit, straight through to LovyanGFX. Not a

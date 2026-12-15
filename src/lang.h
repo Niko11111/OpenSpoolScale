@@ -2292,6 +2292,7 @@ enum StringID {
   STR_AMSV_END_TOMORROW,      // AMS view: the end time falls tomorrow, %s is the clock
   STR_AMSV_CLOCK,             // AMS view: a clock time, %02d hours and %02d minutes
   STR_AMSV_CLOCK_NONE,        // AMS view: the clock time of a paused job, unknown
+  STR_PRN_KNOWN,              // the printers used before: title of the grid, heading on the web page
   STR_COUNT
 };
 

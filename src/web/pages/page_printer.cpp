@@ -21,6 +21,7 @@
 #include "services/ble_service.h"
 #include "services/fair_card.h"
 #include "services/label_capacity.h"
+#include "services/known_printers.h"
 #include "services/label_printer.h"
 #include "ui/ble_devices_screen.h"
 #include "ui/printer_screen.h"
@@ -124,6 +125,23 @@ static String stateJson() {
     j += String((int)d->rssi);
     j += F(",\"printer\":");
     j += labelPrinterIsDevice(d->address) ? F("true") : F("false");
+    j += '}';
+  }
+  // The printers used before, without the current one: the tile names that.
+  j += F("],\"known\":[");
+  const KnownPrinters& known = labelPrinterKnown();
+  bool first = true;
+  for (int i = 0; i < known.count; i++) {
+    const KnownPrinter& p = known.item[i];
+    if (labelPrinterIsDevice(p.address)) continue;
+    if (!first) j += ',';
+    first = false;
+    j += F("{\"name\":\"");
+    j += jsonText(p.name);
+    j += F("\",\"address\":\"");
+    j += jsonText(p.address);
+    j += F("\",\"model\":");
+    j += String((int)p.model);
     j += '}';
   }
   j += F("],\"printer\":{\"configured\":");
@@ -262,6 +280,9 @@ static void deviceTile(String& h, const LabelPrinterConfig& c) {
   h += '>';
   h += T(STR_PRN_FORGET);
   h += F("</button></div></div><span class='msg' id='pd-s'></span>"
+         "<div class='scan' id='kp' style='display:none'><div class='scan-h'>");
+  h += T(STR_PRN_KNOWN);
+  h += F("</div><div id='kv'></div></div>"
          "<div class='scan' id='sp' style='display:none'><div class='scan-h' id='sph'></div>"
          "<div class='scan-bar' id='spb'></div><div id='dv'></div></div>"
          "<span class='msg' id='dv-s'></span>");
@@ -472,15 +493,23 @@ static void scriptRows(String& h) {
          "const r=document.createElement('div');r.className='drow'+(x.printer?' mine':'');"
          "const n=document.createElement('span');n.className='nm';n.textContent=x.name||P.unnamed;"
          "const a=document.createElement('small');a.textContent=x.address;n.appendChild(a);"
-         "r.appendChild(n);r.appendChild(sig(x.rssi));"
+         "r.appendChild(n);if(x.rssi)r.appendChild(sig(x.rssi));"
          "if(x.printer){const p=document.createElement('span');p.className='pill ok';"
          "p.textContent=P.printer;r.appendChild(p);}"
          "else{const b=document.createElement('button');b.className='quiet';"
          "b.textContent=P.asPrinter;"
          "b.addEventListener('click',function(){"
-         "postFlash('/api/printer/device',x.address,'dv-s',4000).then(load);});"
+         // A printer whose model is still open: the models unfold.
+         "postFlash('/api/printer/device',x.address,'dv-s',4000).then(function(r){"
+         "load().then(function(){if(r.json&&r.json.model===false&&!editing)$('pmb').click();});});});"
          "r.appendChild(b);}"
-         "return r;}");
+         "return r;}"
+         // The remembered printers: a device row with its model in place of
+         // the signal, which only a scan knows.
+         "function known(d){$('kp').style.display=d.known.length?'':'none';$('kv').textContent='';"
+         "d.known.forEach(function(x){const r=row(x),m=document.querySelector(\"#pm .pc[data-m='\"+x.model+\"']\");"
+         "if(m)r.querySelector('small').textContent=m.dataset.b+' '+m.dataset.n+'  \\u00b7  '+x.address;"
+         "$('kv').appendChild(r);});}");
 }
 
 // The model picker: with a printer only the row naming its model, the cards
@@ -521,7 +550,7 @@ static void scriptPaint(String& h) {
          "$('pmd').style.display=d.printer.thermal?'':'none';"
          "$('pmr').style.display=d.printer.thermal?'none':'';}"
          "function paint(d){"
-         "bar(d);cards(d);tile(d);"
+         "bar(d);cards(d);tile(d);known(d);"
          "$('pc').style.display=d.printer.configured?'':'none';"
          "document.querySelectorAll('.pr-rec').forEach(function(e){"
          "e.style.display=+e.dataset.v===d.printer.rec?'':'none';});"
@@ -597,7 +626,7 @@ static void scriptStockHandlers(String& h) {
 // attribute is the one place where the two levels of quoting collide.
 // $, flash, post, postFlash and getJson come from /app.js.
 static void scriptHandlers(String& h) {
-  h += F("function load(){getJson('/api/printer').then(function(d){if(d)paint(d);});}"
+  h += F("function load(){return getJson('/api/printer').then(function(d){if(d)paint(d);});}"
          // The box already shows what was asked for, so a failure has to put
          // it back. Same shape as every switch on the settings page.
          "$('bl').addEventListener('change',function(){"
@@ -674,6 +703,24 @@ static String body() {
 }
 
 // A size as the page sends it: anything, so out of range before it is cast.
+// A device the last scan saw, else a remembered printer. Copied out: the
+// pick reorders the remembered ones.
+static bool pickedDevice(const String& want, char (&name)[BLE_NAME_LEN],
+                         char (&address)[BLE_ADDR_LEN]) {
+  for (int i = 0; i < bleDevicesCount(); i++) {
+    const BleDevice* d = bleDevicesAt(i);
+    if (!d || want != d->address) continue;
+    snprintf(name, sizeof(name), "%s", d->name);
+    snprintf(address, sizeof(address), "%s", d->address);
+    return true;
+  }
+  const KnownPrinter* p = knownPrintersFind(labelPrinterKnown(), want.c_str());
+  if (!p) return false;
+  snprintf(name, sizeof(name), "%s", p->name);
+  snprintf(address, sizeof(address), "%s", p->address);
+  return true;
+}
+
 static LabelMediaStatus mediaStatus(LabelPrinterModel model, long w, long l) {
   if (w <= 0 || l <= 0 || w > UINT8_MAX || l > UINT8_MAX) return LABEL_MEDIA_OUT_OF_RANGE;
   return labelMediaStatusFor(model, (uint16_t)w, (uint16_t)l);
@@ -719,23 +766,22 @@ static void routes(WebServer &srv) {
     srv.send(200, "text/plain", T(STR_W_P_QUEUED));
   });
 
-  // The address of a device the last scan saw becomes the printer. Only
-  // those: an address typed by hand has no name and was never seen.
+  // The address of a device the last scan saw, or of a printer used before,
+  // becomes the printer. Only those: an address typed by hand has no name
+  // and was never seen. "model" false: the page asks for the model.
   srv.on("/api/printer/device", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_PRINTER))) return;
-    const String want = srv.arg("plain");
-    for (int i = 0; i < bleDevicesCount(); i++) {
-      const BleDevice* d = bleDevicesAt(i);
-      if (!d || want != d->address) continue;
-      LabelPrinterConfig c = labelPrinterLoadConfig();
-      snprintf(c.name, sizeof(c.name), "%s", d->name);
-      snprintf(c.address, sizeof(c.address), "%s", d->address);
-      const bool ok = labelPrinterSaveConfig(c);
-      logSDf("Web: printer is %s", d->address);
-      srv.send(ok ? 200 : 500, "application/json", ok ? "{\"ok\":true}" : "{\"ok\":false}");
+    char name[BLE_NAME_LEN], address[BLE_ADDR_LEN];
+    if (!pickedDevice(srv.arg("plain"), name, address)) {
+      srv.send(404, "text/plain", T(STR_BT_NONE_FOUND));
       return;
     }
-    srv.send(404, "text/plain", T(STR_BT_NONE_FOUND));
+    const LabelPrinterPick pick = labelPrinterUseDevice(name, address);
+    logSDf("Web: printer is %s", address);
+    const bool ok = pick != LP_PICK_NOT_SAVED;
+    srv.send(ok ? 200 : 500, "application/json",
+             !ok ? "{\"ok\":false}" : pick == LP_PICK_MODEL_OPEN
+                 ? "{\"ok\":true,\"model\":false}" : "{\"ok\":true,\"model\":true}");
   });
 
   srv.on("/api/printer/model", HTTP_POST, [&srv]() {
