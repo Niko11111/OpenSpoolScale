@@ -619,6 +619,7 @@ static void openFromRow(SettingScreen opens) {
     case OPEN_LAST_USED:       show_lastused_pending        = true; break;
     case OPEN_BAG:             show_bag_pending             = true; break;
     case OPEN_CALIBRATE:       show_factor_pending          = true; break;
+    case OPEN_ACCURACY:        show_accuracy_check_pending  = true; break;
     // Asks first; the reset itself runs on the loop (cal_reset_pending).
     case OPEN_CAL_RESET: {
       char ask[64]; copyT(ask, sizeof(ask), STR_CAL_RESET_CONFIRM);

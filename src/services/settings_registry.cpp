@@ -408,6 +408,15 @@ const SettingDesc SETTINGS[] = {
     appliesScale, calSub, nullptr, OPEN_CALIBRATE, nullptr, false,
     false, SEC_SCALE },
 
+  // The repeatability self-test: any object, five times, only the spread is
+  // judged. Device only - the flow needs someone at the pad, so the browser
+  // has nothing to show and the row stays off it (SIDES_DEVICE).
+  { "acc_check", SET_SUBMENU, SC_ALL, nullptr,
+    STR_ACC_CHECK, 0, 0, LV_SYMBOL_OK,
+    0, 0, nullptr,
+    appliesScale, nullptr, nullptr, OPEN_ACCURACY, nullptr, false,
+    false, SEC_SCALE, SIDES_DEVICE },
+
   // How the weight is shown, set once and then left alone. On unless someone
   // turned it off.
   { "whole_gram", SET_BOOL, SC_ALL, &g_whole_gram,

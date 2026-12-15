@@ -20,6 +20,7 @@
 # Backend) is a place in the browser like any other: its settings are not
 # repeated under Settings (Nikolai, 03.12.2026).
 key	side	device	web	why
+acc_check	device	registry	-	the self-test needs someone at the pad; the web row names the scale
 alt_*	internal	-	-	the parked server set, swapped whole with the active one (services/server_sets.cpp)
 ams_mode	device	ui/ams_assign_screen.cpp	-	the bay assignment is set up at the scale, the web shows it read only
 ams_printer	internal	-	-	the printer last shown in the AMS view

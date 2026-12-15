@@ -13,6 +13,7 @@
 #include "hardware/display_power.h"
 #include "hardware/climate_sensor.h"
 #include "services/climate_store.h"
+#include "services/drift_watch.h"
 #include "hardware/fuel_gauge.h"
 #include "hardware/i2c_scan.h"
 #include "hardware/nfc.h"
@@ -258,6 +259,7 @@ void appSetup() {
     nfc_ok = beginPn532Reader();
   }
   climateStoreBegin();
+  driftWatchBegin();
   // After the reader: the PN7160 start scans the bus again, and an address
   // probe between the serial number command and its answer would lose it.
   // Sends that command; the loop collects the answer.

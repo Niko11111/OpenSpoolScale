@@ -9,6 +9,7 @@
 
 #include "hardware/display_power.h"
 #include "hardware/sd_logger.h"
+#include "ui/accuracy_check.h"
 #include "ui/ams_view.h"
 #include "ui/ble_devices_screen.h"
 #include "ui/bluetooth_screen.h"
@@ -71,6 +72,7 @@ void hideAllOverlays() {
   if (scr_settings)    lv_obj_add_flag(scr_settings,    LV_OBJ_FLAG_HIDDEN);
   if (scr_connection)  lv_obj_add_flag(scr_connection,  LV_OBJ_FLAG_HIDDEN);
   if (scr_scale_sub)   lv_obj_add_flag(scr_scale_sub,   LV_OBJ_FLAG_HIDDEN);
+  if (scr_accuracy_check) lv_obj_add_flag(scr_accuracy_check, LV_OBJ_FLAG_HIDDEN);
   if (scr_drying_reminder) lv_obj_add_flag(scr_drying_reminder, LV_OBJ_FLAG_HIDDEN);
   if (scr_display)     lv_obj_add_flag(scr_display,     LV_OBJ_FLAG_HIDDEN);
   if (scr_system)      lv_obj_add_flag(scr_system,      LV_OBJ_FLAG_HIDDEN);
@@ -198,6 +200,7 @@ void showMainScreen() {
   lbl_fw_badge = nullptr;        // sat on the Firmware row, same
   deleteOtaScreens();
   closeFactorScreen();   // its statics go with it
+  accuracyCheckForget();
   lbl_factor_result     = nullptr;   // written by cal_reset_pending from the loop
   lbl_factor_cal_weight = nullptr;
   numPadClose();
@@ -273,6 +276,7 @@ void showSettingsScreen() {
   lbl_fw_badge = nullptr;
   deleteOtaScreens();
   closeFactorScreen();   // its statics go with it
+  accuracyCheckForget();
   lbl_factor_result     = nullptr;
   lbl_factor_cal_weight = nullptr;
   numPadClose();

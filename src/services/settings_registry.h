@@ -48,6 +48,7 @@ enum SettingScreen : uint8_t {
   OPEN_CALIBRATE,
   OPEN_CAL_RESET,
   OPEN_SCALE_FITTED,
+  OPEN_ACCURACY,          // the repeatability self-test (device only)
 };
 
 // Which list a row belongs to. 0 is the backend options, so the rows that

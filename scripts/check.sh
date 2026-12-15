@@ -242,7 +242,7 @@ if [ -n "$hits" ]; then bad "tag_scan_internal.h included outside the scan files
 #     from the sizes before it lands on a region nobody rebuilds (the climate
 #     days); its region gets a line in data_layout.h first, then its file a
 #     place in this list.
-hits=$(grep -rlE 'esp_partition_(write|write_raw|erase_range)\b' src | grep -vE '^src/(hardware/flash_log|bambu/bambu_catalog|services/tag_family|services/filament_db_store|services/climate_days)\.cpp$' || true)
+hits=$(grep -rlE 'esp_partition_(write|write_raw|erase_range)\b' src | grep -vE '^src/(hardware/flash_log|bambu/bambu_catalog|services/tag_family|services/filament_db_store|services/climate_days|services/drift_watch)\.cpp$' || true)
 if [ -n "$hits" ]; then bad "raw flash written outside the regions of services/data_layout.h:"; echo "$hits" | sed 's/^/        /'; else ok "raw flash written only by the owners in services/data_layout.h"; fi
 
 # 16. Every stored setting is classified in tools/settings_sides.tsv: on the

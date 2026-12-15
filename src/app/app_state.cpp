@@ -65,6 +65,7 @@ lv_obj_t *scr_bluetooth  = nullptr;
 lv_obj_t *scr_ble_devices = nullptr;
 lv_obj_t *scr_printer     = nullptr;
 lv_obj_t *scr_scale_sub  = nullptr;
+lv_obj_t *scr_accuracy_check = nullptr;
 lv_obj_t *scr_drying_reminder = nullptr;
 lv_obj_t *scr_display    = nullptr;
 lv_obj_t *scr_system     = nullptr;

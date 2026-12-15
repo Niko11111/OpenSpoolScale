@@ -29,6 +29,7 @@ enum DiagCode : uint8_t {
   DIAG_SCALE_INVERTED,      // A+ and A- swapped
   DIAG_SCALE_NOISY,         // spread far too wide for a settled pad
   DIAG_SCALE_ZERO_OFF,      // first settled reading after boot far below zero
+  DIAG_SCALE_DRIFT,         // auto-tare keeps correcting a zero that wanders
 };
 
 // What the popup offers besides "Later". Deliberately small: an action the

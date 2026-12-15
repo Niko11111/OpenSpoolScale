@@ -24,6 +24,7 @@
 #include "web/web_access.h"
 #include "web/web_battery.h"
 #include "web/web_climate.h"
+#include "web/web_drift.h"
 #include "web/web_shell.h"
 // Last on purpose: T() is a macro and ArduinoJson uses T as a template
 // parameter, so lang.h has to come after anything that pulls it in.
@@ -377,7 +378,13 @@ static String body() {
   h += T(STR_W_RESTART);
   h += F("</button><p class='note'>");
   h += T(STR_W_RESTART_NOTE);
-  h += F("</p></div></div>");
+  h += F("</p></div>");
+
+  // The zero drift: the auto-tare corrections as a chart, the support aid for
+  // a cell that wanders. Its own wide card at the end of the grid.
+  h += webDriftCard();
+
+  h += F("</div>");
 
   h += webShellRestartUi();
 

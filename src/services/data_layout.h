@@ -37,8 +37,12 @@
 #define DATA_CLIMATE_DAYS_BYTES      (16UL * 1024UL)
 #define DATA_CLIMATE_TODAY_OFFSET    0xA0000UL
 #define DATA_CLIMATE_TODAY_BYTES     (4UL * 1024UL)
+// The auto-tare drift ring (services/drift_watch.cpp): one 4 kB sector of
+// correction records, so a power cut loses none of the "week over week" view.
+#define DATA_DRIFT_OFFSET            0xA1000UL
+#define DATA_DRIFT_BYTES             (4UL * 1024UL)
 // Everything above is free up to the logos at the end.
-#define DATA_FIXED_END               (DATA_CLIMATE_TODAY_OFFSET + DATA_CLIMATE_TODAY_BYTES)
+#define DATA_FIXED_END               (DATA_DRIFT_OFFSET + DATA_DRIFT_BYTES)
 #define DATA_LABEL_LOGO_BYTES        (256UL * 1024UL)
 #define DATA_LABEL_LOGO_OFFSET       (DATA_PARTITION_MIN_BYTES - DATA_LABEL_LOGO_BYTES)
 
@@ -51,6 +55,7 @@ static_assert(DATA_REGION_OK(DATA_TAG_FAMILY_OFFSET, DATA_TAG_FAMILY_BYTES), "ta
 static_assert(DATA_REGION_OK(DATA_FILAMENT_INDEX_OFFSET, DATA_FILAMENT_INDEX_BYTES), "index region on sectors");
 static_assert(DATA_REGION_OK(DATA_CLIMATE_DAYS_OFFSET, DATA_CLIMATE_DAYS_BYTES), "climate days on sectors");
 static_assert(DATA_REGION_OK(DATA_CLIMATE_TODAY_OFFSET, DATA_CLIMATE_TODAY_BYTES), "climate today on sectors");
+static_assert(DATA_REGION_OK(DATA_DRIFT_OFFSET, DATA_DRIFT_BYTES), "drift ring on sectors");
 
 // In order, each one ends before the next begins.
 static_assert(DATA_LOG_OFFSET + DATA_LOG_BYTES <= DATA_BAMBU_CATALOG_OFFSET, "log runs into the catalog");
@@ -62,6 +67,8 @@ static_assert(DATA_FILAMENT_INDEX_OFFSET + DATA_FILAMENT_INDEX_BYTES <= DATA_CLI
               "filament index runs into the climate days");
 static_assert(DATA_CLIMATE_DAYS_OFFSET + DATA_CLIMATE_DAYS_BYTES <= DATA_CLIMATE_TODAY_OFFSET,
               "climate days run into the day being collected");
+static_assert(DATA_CLIMATE_TODAY_OFFSET + DATA_CLIMATE_TODAY_BYTES <= DATA_DRIFT_OFFSET,
+              "the climate checkpoint runs into the drift ring");
 static_assert(DATA_REGION_OK(DATA_LABEL_LOGO_OFFSET, DATA_LABEL_LOGO_BYTES), "label logos on sectors");
 static_assert(DATA_FIXED_END <= DATA_LABEL_LOGO_OFFSET, "the fixed regions run into the label logos");
 static_assert(DATA_LABEL_LOGO_OFFSET + DATA_LABEL_LOGO_BYTES <= DATA_PARTITION_MIN_BYTES,

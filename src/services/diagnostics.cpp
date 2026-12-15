@@ -9,6 +9,7 @@
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
+#include "services/drift_watch.h"
 #include "services/user_options.h"
 #include "services/zero_check.h"
 
@@ -158,6 +159,11 @@ void diagnosticsTick() {
   } else if (scale_ready && scale_filter_full &&
              held(noisy_since, DIAG_NOISE_SUSTAIN_MS)) {
     next = DIAG_SCALE_NOISY;
+  } else if (scale_ready && driftWatchHint()) {
+    // The slow, silent fault: auto-tare corrects a zero that keeps moving.
+    // Last of the scale findings, so a broken wire outranks a wandering cell.
+    // Only while auto-tare is on (driftWatchHint reads g_auto_tare).
+    next = DIAG_SCALE_DRIFT;
   }
 
   // One line per change, never per tick. A device sitting on a stable
@@ -210,6 +216,7 @@ int diagBannerString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_BANNER;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_BANNER;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_BANNER;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_BANNER;
     default:                      return STR_DIAG_UNCAL_BANNER;
   }
 }
@@ -224,6 +231,7 @@ int diagTitleString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TITLE;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TITLE;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TITLE;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_TITLE;
     default:                      return STR_DIAG_UNCAL_TITLE;
   }
 }
@@ -238,6 +246,7 @@ int diagTextString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TEXT;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TEXT;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TEXT;
+    case DIAG_SCALE_DRIFT:        return STR_DIAG_DRIFT_TEXT;
     default:                      return STR_DIAG_UNCAL_TEXT;
   }
 }
@@ -274,6 +283,7 @@ const char *diagName(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return "load cell reversed";
     case DIAG_SCALE_NOISY:        return "load cell noisy";
     case DIAG_SCALE_ZERO_OFF:     return "zero point off";
+    case DIAG_SCALE_DRIFT:        return "zero drifts";
   }
   return "?";
 }

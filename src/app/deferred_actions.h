@@ -14,6 +14,11 @@ extern bool setup_done_pending;
 extern bool cal_setup_back_pending;
 extern bool show_bag_pending;
 extern bool show_factor_pending;
+// The repeatability self-test, opened from the scale menu's "Check accuracy"
+// row. Built on the loop; its Back and its close also run on the loop, because
+// both delete the screen the button sits on.
+extern bool show_accuracy_check_pending;
+extern bool accuracy_check_back_pending;
 // The calibration reset was confirmed. Deferred like every other write reached
 // from an LVGL callback, and because it rebuilds the screen the button sits on.
 extern bool cal_reset_pending;

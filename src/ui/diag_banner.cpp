@@ -79,9 +79,10 @@ void updateDiagBanner() {
   }
 
   if (!banner) buildBanner();
-  // An unfinished calibration is a reminder, put off on purpose in the setup
-  // - amber. Missing or misbehaving hardware stays red.
-  const bool reminder = (c == DIAG_SCALE_UNCALIBRATED);
+  // An unfinished calibration is a reminder, put off on purpose in the setup,
+  // and a wandering zero is a hint, not a broken wire - both amber. Missing or
+  // misbehaving hardware stays red.
+  const bool reminder = (c == DIAG_SCALE_UNCALIBRATED || c == DIAG_SCALE_DRIFT);
   lv_obj_set_style_bg_color(banner, lv_color_hex(reminder ? UI_COL_AMBER_BG : UI_COL_BAD_BG), 0);
   lv_obj_set_style_bg_color(banner, lv_color_hex(reminder ? UI_COL_AMBER_BG_PRESSED : UI_COL_ALERT_BG_PRESSED),
                             LV_STATE_PRESSED);

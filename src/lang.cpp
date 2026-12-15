@@ -5015,6 +5015,69 @@ const char* const STRINGS[][3] = {
   { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
     "%d of %d spools shown - missing one? Use Spool-ID",
     "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
+
+  // Accuracy self-test: the repeatability check in the scale menu.
+  { "Genauigkeit prüfen",
+    "Check accuracy",
+    "Test de précision" },  // STR_ACC_CHECK
+  { "Gegenstand auf die Waage legen",
+    "Put any object on the pad",
+    "Posez un objet sur le plateau" },  // STR_ACC_PUT_ON
+  { "Gegenstand abheben",
+    "Lift it off",
+    "Retirez-le" },  // STR_ACC_LIFT_OFF
+  { "%d von %d",
+    "%d of %d",
+    "%d sur %d" },  // STR_ACC_PROGRESS
+  { "Streuung: %.1f g",
+    "Spread: %.1f g",
+    "Écart : %.1f g" },  // STR_ACC_SPREAD_FMT
+  { "Nullpunkt: %.1f g",
+    "Zero return: %.1f g",
+    "Zéro : %.1f g" },  // STR_ACC_ZERO_FMT
+  { "Die Waage wiederholt gut.",
+    "Scale repeats well.",
+    "La balance se répète bien." },  // STR_ACC_GOOD
+  { "Leichte Streuung. Prüfe, ob die Wägezelle das Gehäuse berührt.",
+    "Slight spread. Check that the cell does not touch the case.",
+    "Léger écart. Vérifiez que la cellule ne touche pas le boîtier." },  // STR_ACC_SLIGHT
+  { "Große Streuung. Prüfe Befestigungsschrauben, Freigang der Zelle und das Kabel.",
+    "Large spread. Check mounting screws, the cell's clearance and the cable.",
+    "Grand écart. Vérifiez les vis, le jeu de la cellule et le câble." },  // STR_ACC_LARGE
+  { "Nochmal",
+    "Again",
+    "Refaire" },  // STR_ACC_AGAIN
+
+  // Self diagnosis: the auto-tare drift watch.
+  { "Nullpunkt driftet mehr als üblich - Kabel und Stecker prüfen",
+    "Zero drifts more than usual - check cable and plug",
+    "Le zéro dérive plus que d'habitude - vérifiez le câble" },  // STR_DIAG_DRIFT_BANNER
+  { "Nullpunkt driftet",
+    "Zero drifts",
+    "Le zéro dérive" },  // STR_DIAG_DRIFT_TITLE
+  { "Der Nullpunkt driftet mehr als üblich. Prüfe das Kabel der Wägezelle und den I/O-Stecker. Hält es an, kalibriere neu.",
+    "The zero drifts more than usual. Check the load cell cable and the I/O plug; recalibrate if it continues.",
+    "Le zéro dérive plus que d'habitude. Vérifiez le câble de la cellule et la prise E/S ; recalibrez si cela persiste." },  // STR_DIAG_DRIFT_TEXT
+
+  // The drift history on the status page in the browser.
+  { "Nullpunkt-Drift",
+    "Zero drift",
+    "Dérive du zéro" },  // STR_W_C_DRIFT
+  { "Korrekturen des Auto-Tara der letzten Tage. Ein gesunder Nullpunkt folgt der Raumtemperatur.",
+    "Auto-tare corrections of recent days. A healthy zero follows the room temperature.",
+    "Corrections du tarage auto des derniers jours. Un zéro sain suit la température ambiante." },  // STR_W_DRIFT_NOTE
+  { "Noch keine Korrekturen aufgezeichnet.",
+    "No corrections recorded yet.",
+    "Aucune correction enregistrée." },  // STR_W_DRIFT_EMPTY
+  { "Korrektur in g",
+    "Correction in g",
+    "Correction en g" },  // STR_W_DRIFT_KEY
+  { "Unauffällig",
+    "Quiet",
+    "Rien à signaler" },  // STR_W_DRIFT_OK
+  { "Driftet mehr als üblich",
+    "Drifts more than usual",
+    "Dérive plus que d'habitude" },  // STR_W_DRIFT_HINT
 };
 
 StringID tagWriteResultString(uint8_t code) {

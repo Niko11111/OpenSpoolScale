@@ -81,6 +81,7 @@ extern lv_obj_t *scr_bluetooth;
 extern lv_obj_t *scr_ble_devices;
 extern lv_obj_t *scr_printer;
 extern lv_obj_t *scr_scale_sub;
+extern lv_obj_t *scr_accuracy_check;   // the repeatability self-test
 extern lv_obj_t *scr_drying_reminder;
 extern lv_obj_t *scr_display;
 extern lv_obj_t *scr_system;
