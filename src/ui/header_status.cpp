@@ -31,7 +31,7 @@ static void sizeHeaderAddress(const char* text) {
   if (lbl_status) lv_obj_set_width(lbl_status, HDR_STATUS_W_BESIDE(ip_w));
 }
 
-static lv_color_t wifiColor() {
+lv_color_t headerWifiColor() {
   if (!wifi_ok) return lv_color_hex(UI_COL_BAD);
   int rssi = wifiManagerRSSI();
   if (rssi >= -65) return lv_color_hex(UI_COL_GOOD);
@@ -118,7 +118,7 @@ void layoutHeaderChips() {
 void updateHeaderStatus() {
   if (!lbl_hdr_wifi) return;
 
-  lv_obj_set_style_text_color(lbl_hdr_wifi, wifiColor(), 0);
+  lv_obj_set_style_text_color(lbl_hdr_wifi, headerWifiColor(), 0);
 
   if (lbl_hdr_sm) headerBatteryUpdate(lv_obj_get_parent(lbl_hdr_sm));
   if (lbl_hdr_sm) headerClimateUpdate(lv_obj_get_parent(lbl_hdr_sm));

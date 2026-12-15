@@ -156,6 +156,10 @@ UiThemeCustom uiThemeCustomActive();
 #define UI_FONT_TITLE          (&lv_font_montserrat_ext_18)
 #define UI_FONT_HEADLINE       (&lv_font_montserrat_ext_20)
 #define UI_FONT_ICON           (&lv_font_montserrat_ext_24)
+// The symbols LVGL's set lacks, only in UI_FONT_ICON's size.
+LV_FONT_DECLARE(lv_font_icons_24)
+#define UI_FONT_ICON_OWN       (&lv_font_icons_24)
+#define UI_SYMBOL_PRINTER      "\xEF\x80\xAF"   // U+F02F
 #define UI_FONT_BIG_NUMBER     (&lv_font_montserrat_ext_28)   // a number to copy down, digits only
 
 // ---- shapes --------------------------------------------------

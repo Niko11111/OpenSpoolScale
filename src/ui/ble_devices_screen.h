@@ -18,6 +18,9 @@
 
 void buildBleDevicesScreen();
 void closeBleDevicesScreen();
+// Opens the list from the loop. from_printer: the back button and a picked
+// printer lead to the printer screen, else to the Bluetooth screen.
+void bleDevicesOpen(bool from_printer);
 void handleBleDevicesDeferredActions();
 
 // The card over the list. Closed, not hidden, by the navigation.

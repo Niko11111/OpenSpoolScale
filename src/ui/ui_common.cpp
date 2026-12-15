@@ -252,6 +252,14 @@ lv_obj_t* makeListBtn(lv_obj_t* list, const char* ico_sym, const char* title,
   return btn;
 }
 
+void setListBtnState(lv_obj_t* btn, bool on) {
+  lv_obj_t* arr_lbl = lv_obj_get_child(btn, -1);
+  if (!arr_lbl) return;
+  lv_label_set_text(arr_lbl, T(on ? STR_ON : STR_OFF));
+  lv_obj_set_style_text_color(arr_lbl, lv_color_hex(on ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
+  lv_obj_set_style_text_font(arr_lbl, UI_FONT_SMALL, 0);
+}
+
 void markListBtnChosen(lv_obj_t* btn, bool active) {
   lv_obj_t* arr_lbl = lv_obj_get_child(btn, -1);
   if (!arr_lbl) return;

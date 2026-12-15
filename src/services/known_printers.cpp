@@ -94,3 +94,8 @@ LabelPrinterModel knownPrinterModelFromName(const char* name) {
     if (strlen(w.word) == len && strncasecmp(name, w.word, len) == 0) return w.model;
   return LP_MODEL_NONE;
 }
+
+int knownPrinterRank(const KnownPrinters& list, const char* name, const char* address) {
+  if (knownPrintersFind(list, address)) return 0;
+  return knownPrinterModelFromName(name) != LP_MODEL_NONE ? 1 : 2;
+}

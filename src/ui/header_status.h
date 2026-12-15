@@ -1,5 +1,7 @@
 #pragma once
 
+#include <lvgl.h>
+
 // Widths of the two labels that share the status bar, in the order they sit:
 // the status text on the left, right of the bullet, and the optional address
 // flush with the right edge. The status text takes whatever the address
@@ -31,3 +33,7 @@ void updateHeaderStatus();
 // Packs the header chips right to left with one gap each. Call after any
 // change to their texts - updateHeaderStatus() does it itself.
 void layoutHeaderChips();
+
+// The WiFi symbol's colour by reception, red without a connection; for every
+// screen that shows the symbol as a status.
+lv_color_t headerWifiColor();

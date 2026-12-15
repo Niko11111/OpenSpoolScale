@@ -45,3 +45,7 @@ void knownPrintersForget(KnownPrinters* list, const char* address);
 // The model a name gives away ("M2_H-I717050439", "M220"); NONE for every
 // other name, the serial number most Phomemos use above all.
 LabelPrinterModel knownPrinterModelFromName(const char* name);
+
+// Where a scanned device belongs in a list that is read for printers: 0 a
+// remembered one, 1 a name that gives one away, 2 anything else.
+int knownPrinterRank(const KnownPrinters& list, const char* name, const char* address);

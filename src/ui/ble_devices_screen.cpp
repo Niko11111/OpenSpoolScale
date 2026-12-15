@@ -10,6 +10,7 @@
 #include "lang.h"
 #include "services/ble_service.h"
 #include "services/ble_discovery.h"
+#include "services/known_printers.h"
 #include "services/label_printer.h"
 #include "ui/info_popup.h"
 #include "ui/loading_overlay.h"
@@ -52,8 +53,32 @@ static bool ble_scanned = false;   // a scan has run since the switch went on
 static bool ble_failed  = false;   // the last scan could not start the stack
 static bool ble_show_all = false;  // the nameless ones too, until the next restart
 static int ble_page = 0;
+static bool ble_from_printer = false;   // opened by the printer screen's search
 
 static lv_obj_t *scr_card = nullptr;
+
+void bleDevicesOpen(bool from_printer) {
+  ble_from_printer = from_printer;
+  show_ble_devices_pending = true;
+}
+
+// Printers first: the remembered ones, then those whose name gives them away.
+// Within a rank the scan's own order stays, named devices by signal. Once per
+// scan; the browser reads the same list.
+static void printersFirst() {
+  const KnownPrinters& known = labelPrinterKnown();
+  for (int i = 1; i < ble_device_count; i++) {
+    const BleDevice d = ble_devices[i];
+    const int rank = knownPrinterRank(known, d.name, d.address);
+    int at = i;
+    for (; at > 0; at--) {
+      const BleDevice& before = ble_devices[at - 1];
+      if (knownPrinterRank(known, before.name, before.address) <= rank) break;
+      ble_devices[at] = before;
+    }
+    ble_devices[at] = d;
+  }
+}
 
 bool bleDevicesScanned() { return ble_scanned; }
 int  bleDevicesCount()   { return ble_device_count; }
@@ -236,10 +261,11 @@ void buildBleDevicesScreen() {
   scr_ble_devices = buildOverlayScreen();
   buildSubHeader(scr_ble_devices, T(STR_BT_DEVICES),
     [](lv_event_t *e){
-      logSD("BTN: Back -> Bluetooth");
+      logSDf("BTN: Back -> %s", ble_from_printer ? "Printer" : "Bluetooth");
       // Deferred, and a rebuild: the Bluetooth screen's row says how many
       // devices the scan saw, so it is drawn again on the way back.
-      show_bluetooth_pending = true;
+      if (ble_from_printer) show_printer_pending = true;
+      else show_bluetooth_pending = true;
     });
   addScanButton(scr_ble_devices);
 
@@ -270,8 +296,10 @@ void buildBleDevicesScreen() {
     char name[BLE_NAME_LEN];
     deviceName(ble_devices[i], name, sizeof(name));
     char sub[48];
-    snprintf(sub, sizeof(sub), "%s  %s", ble_devices[i].address,
-             T(signalString(ble_devices[i].rssi)));
+    // A remembered printer says its model: a serial number tells nobody which.
+    const KnownPrinter* known = knownPrintersFind(labelPrinterKnown(), ble_devices[i].address);
+    snprintf(sub, sizeof(sub), "%s  %s", known ? labelPrinterProfile(known->model).name
+             : ble_devices[i].address, T(signalString(ble_devices[i].rssi)));
     lv_obj_t *row = makeListBtn(list, LV_SYMBOL_BLUETOOTH, name, sub,
                                 labelPrinterIsDevice(ble_devices[i].address));
     // The role stands where the arrow is, like a switch's state.
@@ -346,6 +374,7 @@ void handleBleDevicesDeferredActions() {
       loadingOverlayHide();
       ble_scanned = true;
       ble_device_count = n < 0 ? 0 : n;
+      printersFirst();
       ble_page = 0;
       ble_failed = n < 0;
       if (scr_ble_devices) {
@@ -379,11 +408,12 @@ void handleBleDevicesDeferredActions() {
       pick = labelPrinterUseDevice(ble_devices[index].name, ble_devices[index].address);
       logSDf("BTN: BleDevices -> printer is %s", ble_devices[index].address);
     }
-    if (scr_ble_devices) {
+    if (ble_from_printer) {
+      show_printer_pending = true;     // picked: back to where it was needed
+    } else if (scr_ble_devices) {
       buildBleDevicesScreen();
       lv_obj_clear_flag(scr_ble_devices, LV_OBJ_FLAG_HIDDEN);
     }
-    // After the rebuild, so it stands over the new list.
     printerDevicePicked(pick);
   }
   if (ble_card_forget_printer_pending) {

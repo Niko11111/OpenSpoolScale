@@ -25,8 +25,9 @@ void closePrinterScreen();
 // The grid of models over whatever screen is up: a printer picked for the
 // first time does not say which model it is. From the loop or a callback.
 void printerAskModel();
-// Says what picking a device came to: a popup when it was not saved, the
-// model grid when the model is open.
+// Says what picking a device came to, from the loop once the screen it leads
+// to is up: a popup when it was not saved, the model grid when the model is
+// open.
 void printerDevicePicked(LabelPrinterPick pick);
 void handlePrinterDeferredActions();
 // What the last test print came back with, as a StringID, or -1 for none
@@ -41,7 +42,7 @@ void printerPrintPadLabel(LabelKind kind);
 // sheet and the browser's editor showed. From the loop, like the one above.
 void printerPrintLastLabel(LabelKind kind);
 // The next build of the screen is entered from the print sheet: its back
-// button leads there instead of to the Bluetooth screen.
+// button leads there instead of to the Connection screen.
 void printerScreenFromSheet();
 // The loaded stock as a row shows it, "60 x 40 mm", and on a size nobody has
 // checked "60 x 40 mm  \xE2\x80\xA2  unchecked".

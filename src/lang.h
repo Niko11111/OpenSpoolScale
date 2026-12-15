@@ -1199,7 +1199,6 @@ enum StringID {
   // The label printer: its screen, its rows, what a print came back with
   STR_PRN_TITLE,              // row on the Bluetooth screen, the screen, popups
   STR_PRN_NONE,               // the row's subtitle without a printer
-  STR_PRN_DEVICE,             // the device row
   STR_PRN_DEVICE_NONE,        // its subtitle without a printer
   STR_PRN_MODEL,
   STR_PRN_EXPERIMENTAL,       // after a model nobody printed on yet
@@ -2293,6 +2292,9 @@ enum StringID {
   STR_AMSV_CLOCK,             // AMS view: a clock time, %02d hours and %02d minutes
   STR_AMSV_CLOCK_NONE,        // AMS view: the clock time of a paused job, unknown
   STR_PRN_KNOWN,              // the printers used before: title of the grid, heading on the web page
+  STR_PRN_LABEL_PRINTER,      // the label printer's tile on the Connection screen and its screen's title
+  STR_PRN_BT_ON,              // printer screen: the row that switches Bluetooth on
+  STR_PRN_MODEL_FIX,          // printer screen: the model row once a printer is set up
   STR_COUNT
 };
 

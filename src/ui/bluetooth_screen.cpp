@@ -9,11 +9,9 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/ble_service.h"
-#include "services/label_printer.h"
 #include "ui/ble_devices_screen.h"
 #include "ui/reboot_popup.h"
 #include "ui/header_status.h"
-#include "ui/info_screen.h"
 #include "ui/theme.h"
 #include "reboot_popup.h"
 #include "ui_common.h"
@@ -28,31 +26,21 @@
 //  scale's own name, say.
 // ============================================================
 
-// Title and subtitle of the row below, by what is set up: no printer, one
-// of ours (then its labels, and the ribbon where it takes one), another one.
-static void recommendTexts(StringID* title, StringID* sub) {
-  const LabelPrinterConfig c = labelPrinterLoadConfig();
-  if (!labelPrinterConfigured(c)) { *title = STR_BT_REC_NONE; *sub = STR_BT_REC_NONE_SUB; return; }
-  if (!labelPrinterRecommended(c.model)) { *title = STR_BT_REC_OTHER; *sub = STR_BT_REC_OTHER_SUB; return; }
-  *title = labelPrinterProfile(c.model).direct_thermal ? STR_BT_REC_LABELS : STR_BT_REC_RIBBON;
-  *sub = STR_BT_REC_SUPPLY_SUB;
-}
+bool bluetoothReady() { return bleEnabled() && bleStackAvailable(); }
 
-// The way to the manual's recommended printers and their labels, which the
-// row words for the printer at hand. All three open the same page.
-static void recommendRow(lv_obj_t* list) {
-  StringID title, sub;
-  recommendTexts(&title, &sub);
-  char buf_t[40]; copyT(buf_t, sizeof(buf_t), title);
-  char buf_s[64]; copyT(buf_s, sizeof(buf_s), sub);
-  // The green subtitle of an active row, but the frame of a plain one
-  // (Nikolai, 22.10.2026).
-  lv_obj_t* btn = makeListBtn(list, LV_SYMBOL_LIST, buf_t, buf_s, true);
-  lv_obj_set_style_border_color(btn, lv_color_hex(UI_COL_ROW_PRESSED), 0);
-  lv_obj_add_event_cb(btn, [](lv_event_t* e) {
-    logSD("BTN: Bluetooth -> recommended printers QR");
-    showQRPopup(QR_PRINTERS);
-  }, LV_EVENT_CLICKED, NULL);
+// This boot gave the controller's memory back when the switch was off; only
+// a restart brings it back. The switch is written by the restart button, so
+// cancelling leaves it as it is.
+bool bluetoothTurnOn() {
+  if (!bleStackAvailable()) {
+    logSD("Bluetooth: on, restart asked");
+    showRebootPopup([]() { bleSetEnabled(true); });
+    return false;
+  }
+  bleSetEnabled(true);
+  logSD("Bluetooth: on");
+  bluetooth_rebuild_pending = true;   // the header chip follows the switch
+  return true;
 }
 
 void closeBluetoothScreen() {
@@ -65,10 +53,10 @@ void buildBluetoothScreen() {
   scr_bluetooth = buildOverlayScreen();
   buildSubHeader(scr_bluetooth, T(STR_BT_TITLE),
     [](lv_event_t *e){
-      logSD("BTN: Back -> Connection");
-      // Deferred: the Connection screen is rebuilt so its tile shows the
-      // switch, and not from inside the callback of the screen it replaces.
-      show_connection_from_spoolman_pending = true;
+      logSD("BTN: Back -> WiFi/Bluetooth");
+      // Deferred: that menu is rebuilt so its row shows the switch, and not
+      // from inside the callback of the screen it replaces.
+      show_wifi_menu_pending = true;
     });
   addHeaderHelp(scr_bluetooth, STR_BT_TITLE, STR_BT_HELP);
 
@@ -77,27 +65,13 @@ void buildBluetoothScreen() {
   // The switch. The state stands on the right like on every other switch.
   { char buf_t[40]; copyT(buf_t, sizeof(buf_t), STR_BT_SWITCH);
     char buf_sub[48]; copyT(buf_sub, sizeof(buf_sub), STR_BT_SWITCH_SUB);
-    char buf_s[8]; copyT(buf_s, sizeof(buf_s), bleEnabled() ? STR_ON : STR_OFF);
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_BLUETOOTH, buf_t, buf_sub, bleEnabled());
-    lv_obj_t *arr_lbl = lv_obj_get_child(btn, -1);
-    if (arr_lbl) {
-      lv_label_set_text(arr_lbl, buf_s);
-      lv_obj_set_style_text_color(arr_lbl,
-        lv_color_hex(bleEnabled() ? UI_COL_ACCENT : UI_COL_CAPTION), 0);
-      lv_obj_set_style_text_font(arr_lbl, UI_FONT_SMALL, 0);
-    }
+    setListBtnState(btn, bleEnabled());
     lv_obj_add_event_cb(btn, [](lv_event_t *e){
-      // This boot gave the controller's memory back because the switch was
-      // off; only a restart brings it back. The switch is written by the
-      // restart button, so cancelling leaves it off.
-      if (!bleEnabled() && !bleStackAvailable()) {
-        logSD("BTN: Bluetooth -> on, restart asked");
-        showRebootPopup([]() { bleSetEnabled(true); });
-        return;
-      }
-      bleSetEnabled(!bleEnabled());
-      if (!bleEnabled()) bleDevicesForget();
-      logSDf("BTN: Bluetooth -> %s", bleEnabled() ? "on" : "off");
+      if (!bleEnabled()) { bluetoothTurnOn(); return; }
+      bleSetEnabled(false);
+      bleDevicesForget();
+      logSD("BTN: Bluetooth -> off");
       // Through the flag, not deleting the screen this button sits on from
       // inside its own callback.
       bluetooth_rebuild_pending = true;
@@ -112,24 +86,9 @@ void buildBluetoothScreen() {
     lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_LIST, buf_t, buf_sub);
     lv_obj_add_event_cb(btn, [](lv_event_t *e){
       logSD("BTN: Bluetooth -> Devices");
-      show_ble_devices_pending = true;
-    }, LV_EVENT_CLICKED, NULL);
-
-    // The printer: the one BLE device the scale has a use for so far.
-    const LabelPrinterConfig c = labelPrinterLoadConfig();
-    char buf_p[40]; copyT(buf_p, sizeof(buf_p), STR_PRN_TITLE);
-    char buf_ps[64];
-    if (!labelPrinterConfigured(c)) copyT(buf_ps, sizeof(buf_ps), STR_PRN_NONE);
-    else snprintf(buf_ps, sizeof(buf_ps), "%s  %s", labelPrinterProfile(c.model).name,
-                  c.name[0] ? c.name : c.address);
-    lv_obj_t *pbtn = makeListBtn(list, LV_SYMBOL_IMAGE, buf_p, buf_ps, labelPrinterConfigured(c));
-    lv_obj_add_event_cb(pbtn, [](lv_event_t *e){
-      logSD("BTN: Bluetooth -> Printer");
-      show_printer_pending = true;
+      bleDevicesOpen(false);
     }, LV_EVENT_CLICKED, NULL);
   }
-  // Also with the switch off: it answers what Bluetooth is for here.
-  recommendRow(list);
 }
 
 void handleBluetoothDeferredActions() {

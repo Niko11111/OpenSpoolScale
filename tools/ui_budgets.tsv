@@ -209,9 +209,15 @@ STR_COPY_CARD_CREATE	18	150	NEVER	src/ui/copy_confirm_popup.cpp 170 px answer bu
 STR_TAGNEW_DENSITY_BTN	18	120	NEVER	src/ui/tag_create_popup.cpp 140 px answer button (TCP_ANSWER_W), 10 px air each side
 STR_BT_DEVICES	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, text_w 320
 STR_PRN_TITLE	14	90	NEVER	src/ui/ble_devices_screen.cpp the role in a row arrow slot
+STR_TILE_CONN_SUB	12	210	NEVER	src/ui/settings_screen.cpp tile subtitle, tile 226 less 8 px air a side
+STR_PRN_LABEL_PRINTER	18	206	NEVER	src/ui/connection_screen.cpp half tile title, HALF_TILE_SUB_W
+STR_BTN_WIFI_SETTINGS	18	206	NEVER	src/ui/connection_screen.cpp half tile title, HALF_TILE_SUB_W
+STR_PRN_TEST_SUB	12	320	NEVER	src/ui/printer_screen.cpp makeListBtn sub, text_w 320
+STR_PRN_BT_ON	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
+STR_PRN_MODEL_FIX	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
+STR_PRN_DEVICE_NONE	12	320	NEVER	src/ui/printer_screen.cpp makeListBtn sub, text_w 320
 STR_PRN_KNOWN	18	364	NEVER	src/ui/choice_grid.cpp grid title, CG_BOX_W 460 less the close button on both sides
-STR_PRN_NONE	12	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn sub, text_w 320
-STR_PRN_DEVICE	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
+STR_PRN_NONE	14	206	NEVER	src/ui/connection_screen.cpp half tile subtitle, HALF_TILE_SUB_W
 STR_PRN_MODEL	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
 STR_PRN_TEST	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
 STR_PRN_FORGET	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
@@ -327,13 +333,13 @@ STR_SCALE_TITLE	18	376	NEVER	src/ui/ui_common.cpp:259 sub header title, 480 - 2 
 STR_PS_PRINT	20	204	NEVER	src/ui/print_sheet.cpp:246 220 px print button, -16 air
 STR_PS_SERVER	16	320	NEVER	src/ui/print_sheet.cpp:313 list row title, makeListBtn text_w 320
 STR_LBL_FACT_FMT	16	304	NEVER	src/services/label_facts.cpp:56 format of a printed fact line, drawLine cuts it to the label
-STR_BT_REC_NONE	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, text_w 320
-STR_BT_REC_NONE_SUB	12	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn sub, text_w 320
-STR_BT_REC_OTHER	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, text_w 320
-STR_BT_REC_OTHER_SUB	12	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn sub, text_w 320
-STR_BT_REC_LABELS	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, text_w 320
-STR_BT_REC_RIBBON	16	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn title, text_w 320
-STR_BT_REC_SUPPLY_SUB	12	320	NEVER	src/ui/bluetooth_screen.cpp makeListBtn sub, text_w 320
+STR_BT_REC_NONE	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
+STR_BT_REC_NONE_SUB	12	320	NEVER	src/ui/printer_screen.cpp makeListBtn sub, text_w 320
+STR_BT_REC_OTHER	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
+STR_BT_REC_OTHER_SUB	12	320	NEVER	src/ui/printer_screen.cpp makeListBtn sub, text_w 320
+STR_BT_REC_LABELS	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
+STR_BT_REC_RIBBON	16	320	NEVER	src/ui/printer_screen.cpp makeListBtn title, text_w 320
+STR_BT_REC_SUPPLY_SUB	12	320	NEVER	src/ui/printer_screen.cpp makeListBtn sub, text_w 320
 STR_PRN_TAG_RECOMMENDED	12	136	NEVER	src/ui/choice_grid.cpp card tag, 3 columns, text_w 136
 STR_PRN_TAG_EXPERIMENTAL	12	136	NEVER	src/ui/choice_grid.cpp card tag, 3 columns, text_w 136
 STR_PRN_MEDIA_UNCHECKED	12	136	NEVER	src/ui/choice_grid.cpp card tag, 3 columns, text_w 136

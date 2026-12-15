@@ -13,7 +13,12 @@
 #include "wifi_info.h"
 #include "wifi_setup_screen.h"
 #include "wifi_saved_screen.h"
+#include "services/ble_service.h"
 #include "services/wifi_known.h"
+
+// Four rows without scrolling: the option list has 251 px inside its padding,
+// 4 x 58 and three gaps of 6 take 250. A row of makeListBtn() has 64.
+#define WIFI_MENU_ROW_H 58
 
 // The address is read when the row is built. The menu is rebuilt on every
 // entry and the status screen behind it refreshes itself, so no timer here;
@@ -22,7 +27,7 @@ static void wifiIpText(char *buf, size_t n) {
   if (wifi_ok && wifiManagerIsConnected()) {
     IPAddress ip = wifiManagerLocalIP();
     if (ip != IPAddress(0, 0, 0, 0)) {
-      snprintf(buf, n, "%s", ip.toString().c_str());
+      snprintf(buf, n, "%s  \xE2\x80\xA2  %d dBm", ip.toString().c_str(), (int)wifiManagerRSSI());
       return;
     }
   }
@@ -81,6 +86,17 @@ void buildWifiMenuScreen() {
       logSD("BTN: WifiMenu -> Saved networks");
       showWifiSavedScreen();
     }, LV_EVENT_CLICKED, NULL); }
+
+  { lv_obj_t *btn = makeListBtn(list, LV_SYMBOL_BLUETOOTH, T(STR_BT_TITLE),
+                                T(STR_BT_SWITCH_SUB), bleEnabled());
+    setListBtnState(btn, bleEnabled());
+    lv_obj_add_event_cb(btn, [](lv_event_t *e){
+      logSD("BTN: WifiMenu -> Bluetooth");
+      show_bluetooth_pending = true;
+    }, LV_EVENT_CLICKED, NULL); }
+
+  for (uint32_t i = 0; i < lv_obj_get_child_cnt(list); i++)
+    lv_obj_set_height(lv_obj_get_child(list, i), WIFI_MENU_ROW_H);
 }
 
 void wifiMenuScreenTick() {

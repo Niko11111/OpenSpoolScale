@@ -79,6 +79,12 @@ int main() {
   assert(knownPrinterModelFromName("M22") == LP_MODEL_NONE);
   assert(knownPrinterModelFromName("Q893G65M1770023") == LP_MODEL_NONE);
   assert(knownPrinterModelFromName("") == LP_MODEL_NONE);
+
+  // Printers first in the device list.
+  assert(knownPrinterRank(list, "Q893G65M1770023", "5e:f9:70:9b:8f:04") == 0);
+  assert(knownPrinterRank(list, "Q893G65M1770024", "5e:f9:70:9b:8f:05") == 2);
+  assert(knownPrinterRank(list, "B21-1", "aa:bb:cc:dd:ee:01") == 1);
+  assert(knownPrinterRank(list, "", "aa:bb:cc:dd:ee:02") == 2);
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

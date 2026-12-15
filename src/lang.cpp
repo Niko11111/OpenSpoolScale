@@ -68,8 +68,8 @@ const char* const STRINGS[][3] = {
   // Settings
   { "Einstellungen",                  "Settings",                       "Réglages" },  // STR_SETTINGS_TITLE
   { "Verbindung",                     "Connection",                     "Connexion" },  // STR_TILE_CONNECTION
-  { "WLAN | Bluetooth | Spoolman", "WiFi | Bluetooth | Spoolman",
-    "WiFi | Bluetooth | Spoolman" },  // STR_TILE_CONN_SUB
+  { "WLAN | Drucker | Spoolman", "WiFi | Printer | Spoolman",
+    "WiFi | Imprimante | Spoolman" },  // STR_TILE_CONN_SUB
   { "Spulen & Waage",                 "Spools & scale",                 "Bobines et balance" },  // STR_TILE_SCALE
   { "Tags | Trocknung | Kalibrieren", "Tags | Drying | Calibration",
     "Tags | Séchage | Étalonnage" },  // STR_TILE_SCALE_SUB
@@ -81,7 +81,7 @@ const char* const STRINGS[][3] = {
     "Web | Mise à jour | Langue | Info" },  // STR_TILE_SYSTEM_SUB
 
   // Connection
-  { "WLAN-Einstellungen", "WiFi settings",     "Réglages WiFi" },  // STR_BTN_WIFI_SETTINGS
+  { "WLAN/Bluetooth",     "WiFi/Bluetooth",    "WiFi/Bluetooth" },  // STR_BTN_WIFI_SETTINGS
   { "Nicht konfiguriert", "Not configured",    "Non configuré" },  // STR_BTN_WIFI_NONE
   { "WLAN-Status",        "WiFi status",       "État du WiFi" },  // STR_BTN_WIFI_STATUS
   { "Nicht verbunden",    "Not connected",     "Sans connexion" },  // STR_BTN_WIFI_STATUS_SUB
@@ -2581,10 +2581,8 @@ const char* const STRINGS[][3] = {
     "Imprimante" },  // STR_PRN_TITLE
   { "Kein Drucker", "No printer",
     "Aucune imprimante" },  // STR_PRN_NONE
-  { "Gerät", "Device",
-    "Appareil" },  // STR_PRN_DEVICE
-  { "Keines gewählt, auf der Gerätekarte wählen", "None picked, pick one on the device card",
-    "Aucun, à choisir dans la liste" },  // STR_PRN_DEVICE_NONE
+  { "Noch keiner, tippen zum Suchen", "None yet, tap to search",
+    "Aucune, toucher pour rechercher" },  // STR_PRN_DEVICE_NONE
   { "Modell", "Model",
     "Modèle" },  // STR_PRN_MODEL
   { "(experimentell, ungetestet)", "(experimental, untested)",
@@ -2595,7 +2593,7 @@ const char* const STRINGS[][3] = {
     "%u x %u mm" },  // STR_PRN_MEDIA_FMT
   { "Testdruck", "Test print",
     "Test d'impression" },  // STR_PRN_TEST
-  { "Rahmen, Name und QR-Code auf dem eingelegten Etikett", "Frame, name and QR code on the loaded label",
+  { "Rahmen, Name und QR-Code auf dem Etikett", "Frame, name and QR code on the loaded label",
     "Cadre, nom et code QR sur l'étiquette chargée" },  // STR_PRN_TEST_SUB
   { "Drucker entfernen", "Remove printer",
     "Retirer l'imprimante" },  // STR_PRN_FORGET
@@ -2620,9 +2618,9 @@ const char* const STRINGS[][3] = {
     "The link would not close. Please restart.",
     "Connexion bloquée. Redémarrez." },  // STR_PRN_ERR_STUCK
   { "Die Übertragung ist abgebrochen.", "The transfer was cut off.", "Transfert interrompu." },  // STR_PRN_ERR_WRITE
-  { "Der Drucker wird auf der Gerätekarte gewählt. Modell und Etikett passen den Druck an den Druckkopf und das eingelegte Etikett an; der Testdruck zeigt, ob beides stimmt. Beim Drucken steht die Waage einige Sekunden.",
-    "The printer is picked on the device card. Model and label stock fit the print to the head and the loaded label; the test print shows whether both are right. The scale pauses for a few seconds while printing.",
-    "L'imprimante se choisit parmi les appareils. Modèle et étiquette adaptent l'impression à la tête et au support ; le test montre si les deux sont bons. La balance s'arrête quelques secondes pendant l'impression." },  // STR_PRN_HELP
+  { "Unter \"Drucker\" wechselst du zwischen gemerkten Druckern oder suchst einen neuen. Modell und Etikett passen den Druck an den Druckkopf und das eingelegte Etikett an; der Testdruck zeigt, ob beides stimmt. Beim Drucken steht die Waage einige Sekunden.",
+    "\"Printer\" changes between the saved printers or searches for a new one. Model and label stock fit the print to the head and the loaded label; the test print shows whether both are right. The scale pauses for a few seconds while printing.",
+    "« Imprimante » permet de changer d'imprimante ou d'en rechercher une. Modèle et étiquette adaptent l'impression à la tête et au support ; le test montre si les deux sont bons. La balance s'arrête quelques secondes pendant l'impression." },  // STR_PRN_HELP
 
   // The printer page in the browser
   { "Drucker", "Printer", "Imprimante" },  // STR_W_NAV_PRINTER
@@ -5033,7 +5031,10 @@ const char* const STRINGS[][3] = {
   { "--:--",
     "--:--",
     "--:--" },  // STR_AMSV_CLOCK_NONE
-  { "Gemerkte Drucker", "Saved printers", "Imprimantes mémorisées" },  // STR_PRN_KNOWN
+  { "Gemerkte Drucker",      "Saved printers",    "Imprimantes mémorisées" },  // STR_PRN_KNOWN
+  { "Etikettendrucker",      "Label printer",     "Imprimante" },  // STR_PRN_LABEL_PRINTER
+  { "Bluetooth einschalten", "Turn on Bluetooth", "Activer le Bluetooth" },  // STR_PRN_BT_ON
+  { "Modell korrigieren",    "Correct the model", "Corriger le modèle" },  // STR_PRN_MODEL_FIX
 };
 
 StringID tagWriteResultString(uint8_t code) {
