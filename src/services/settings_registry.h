@@ -48,6 +48,9 @@ enum SettingScreen : uint8_t {
   OPEN_CALIBRATE,
   OPEN_CAL_RESET,
   OPEN_SCALE_FITTED,
+  // The load cell's rated capacity: a choice of seven, so a picker of its own
+  // on the device (ui/load_cell_ui.cpp), a plain choice in the browser.
+  OPEN_LOAD_CELL,
 };
 
 // Which list a row belongs to. 0 is the backend options, so the rows that

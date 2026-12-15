@@ -581,3 +581,22 @@ STR_QR_FIX_UPRIGHT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, upright fits
 STR_QR_FIX_FLAT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, flat fits
 STR_QR_FIX_LARGER	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, nothing fits
 STR_PRN_DONE_NO_QR	20	360	NEVER	src/ui/print_card.cpp result title
+# --- load cell's rated capacity (issue #116) -----------------------------------
+# The settings row and the picker it opens (ui/load_cell_ui.cpp, option_picker.cpp),
+# the two banners and the diagnosis popup, and the popup after a refused weight.
+STR_LOAD_CELL	16	290	NEVER	src/ui/ui_common.cpp addSettingRow title with help circle
+STR_LOAD_CELL_SUB_NONE	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
+STR_LOAD_CELL_NOT_SET	16	320	NEVER	src/ui/option_picker.cpp makeListBtn title
+STR_LOAD_CELL_RECOMMENDED	12	320	NEVER	src/ui/option_picker.cpp makeListBtn sub
+STR_LOAD_CELL_FOOTER	12	440	WRAP:2	src/ui/option_picker.cpp:47 footer, PICKER_FOOTER_W, two lines
+STR_LOAD_CELL_INFO	16	360	WRAP:30	src/ui/info_popup.cpp:143 scrolling text, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_DIAG_LOAD_NOTICE_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
+STR_DIAG_LOAD_OVER_BANNER	14	334	NEVER	src/ui/diag_banner.cpp:89 464 px label, -24 icon, -106 widest STR_DIAG_TAP
+STR_DIAG_LOAD_NOTICE_TITLE	18	424	NEVER	src/ui/diag_popup.cpp:104 title, 424 px
+STR_DIAG_LOAD_OVER_TITLE	18	424	NEVER	src/ui/diag_popup.cpp:104 title, 424 px
+STR_DIAG_LOAD_NOTICE_TEXT	14	410	WRAP:30	src/ui/diag_popup.cpp:134 scrolling text, 410 px
+STR_DIAG_LOAD_OVER_TEXT	14	410	WRAP:30	src/ui/diag_popup.cpp:134 scrolling text, 410 px
+STR_LOAD_REFUSED_TITLE	20	360	WRAP:2	src/ui/info_popup.cpp:120 card title, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_LOAD_REFUSED_TEXT	16	360	WRAP:30	src/ui/info_popup.cpp:143 scrolling text, UI_POPUP_W - UI_CARD_TEXT_PAD
+STR_LOAD_CELL_SUB_NO_ZERO	12	320	NEVER	src/ui/ui_common.cpp addSettingRow subtitle
+STR_SETUP_CELL_TEXT	16	456	WRAP:4	src/ui/load_cell_ui.cpp buildSetupStep, SETUP_CELL_TEXT_W, until the row at 170

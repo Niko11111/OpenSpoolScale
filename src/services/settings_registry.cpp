@@ -19,6 +19,7 @@
 #include "services/backend.h"
 #include "services/backend_profiles.h"
 #include "services/drying_config.h"
+#include "services/load_cell.h"
 #include "services/prefs_store.h"
 #include "services/tag_field.h"
 #include "services/user_options.h"
@@ -148,6 +149,36 @@ static const char* bagSub() {
   if (bagInUse()) snprintf(buf, sizeof(buf), T(STR_BAG_CURRENT), bag_weight_g);
   else            snprintf(buf, sizeof(buf), "%s", T(STR_BAG_OFF_SUB));
   return buf;
+}
+
+// "Rated load 2 kg", or that none is set and nothing is checked.
+static const char* loadCellSub() {
+  static char buf[64];
+  if (loadCellKg() == 0) {
+    copyT(buf, sizeof(buf), STR_LOAD_CELL_SUB_NONE);
+  } else {
+    char kg[LOAD_CELL_NAME_BYTES];
+    loadCellOptionName(g_load_cell, kg, sizeof(kg));
+    // Until a calibration under this firmware left its own zero, a tare
+    // under load can hide part of the load, and the row says what fixes it.
+    const bool full = loadCellCalZeroKnown();
+    snprintf(buf, sizeof(buf), T(full ? STR_LOAD_CELL_SUB : STR_LOAD_CELL_SUB_NO_ZERO), kg);
+  }
+  return buf;
+}
+
+static bool loadCellSet() { return loadCellKg() != 0; }
+
+// Into the log, so a notice or a refusal later can be read against the size
+// that was set at the time.
+static void loadCellChanged() {
+  logSDf("Load cell: rated load set to %u kg (0 = not set)", (unsigned)loadCellKg());
+  // Said where it is decided, so a later "no notice under a tared spool" can
+  // be read against it: without the calibration's own zero the tare's counts.
+  if (loadCellKg() != 0 && !loadCellCalZeroKnown()) {
+    logSD("Load cell: no calibration zero yet, the load counts from the last tare until "
+          "the scale is calibrated again");
+  }
 }
 
 static const char* calSub() {
@@ -398,6 +429,16 @@ const SettingDesc SETTINGS[] = {
     AUTO_TARE_DEFAULT, 0, nullptr,
     appliesScale, nullptr, autoTareChanged, OPEN_NONE, nullptr, false,
     false, SEC_SCALE },
+
+  // The load cell's rated capacity (issue #116), beside the calibration in
+  // both interfaces: both are set once, with the hardware. A choice of seven,
+  // so a picker on the device. Not set by default, which checks nothing - an
+  // updated scale behaves exactly as before. Green while a size is set.
+  { "cell_cap", SET_ENUM, SC_ALL, &g_load_cell,
+    STR_LOAD_CELL, 0, STR_LOAD_CELL_INFO, LV_SYMBOL_DOWNLOAD,
+    LOAD_CELL_NOT_SET, LOAD_CELL_OPTION_COUNT, nullptr,
+    appliesScale, loadCellSub, loadCellChanged, OPEN_LOAD_CELL, nullptr, false,
+    false, SEC_SCALE, SIDES_BOTH, loadCellSet },
 
   // Right above the switch that says whether there is a scale at all:
   // calibration is set up once, with the hardware. It needs a weight on the

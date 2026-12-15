@@ -17,6 +17,7 @@
 #include "hardware/sd_logger.h"
 #include "lang.h"
 #include "services/density_rules.h"
+#include "services/load_cell.h"
 #include "services/server_reach.h"
 #include "services/spool_cache.h"
 #include "services/spool_start.h"
@@ -668,6 +669,10 @@ static void runCreate() {
     runPlan();
     if (!planCanCreate(s_plan.state)) return;   // showPlan() has said why
   }
+  // The new spool starts with what lies on the pad; out of the load cell's
+  // range that is no weight to file. The card stays open for another try
+  // once the spool is off (services/load_cell.h).
+  if (!loadCellMayWrite(scale_weight_g, "new spool")) return;
   TagCreateResult r;
   const SpoolStart start = startValues();
   logSDf("TagCreate: start %s gross=%.0f tare=%d (%s%s) label=%d%s -> initial=%d remaining=%.0f",

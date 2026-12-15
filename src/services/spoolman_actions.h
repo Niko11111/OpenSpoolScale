@@ -3,8 +3,9 @@
 #include <stdint.h>
 
 // Returns the HTTP status, 200 on success. PATCH_WEIGHT_NO_TARGET when it
-// never got as far as a request, and PATCH_WEIGHT_ASKING when the cap check
-// below deferred to the popup and nothing was written at all. Most callers
+// never got as far as a request, PATCH_WEIGHT_ASKING when the cap check
+// below deferred to the popup and nothing was written at all, and
+// PATCH_WEIGHT_OVERLOAD when the load cell was out of range. Most callers
 // ignore the value; the AMS commit needs it, because it must not claim an
 // assignment window is open when the write never happened.
 //
@@ -12,6 +13,9 @@
 // the second attempt writes instead of asking again.
 #define PATCH_WEIGHT_NO_TARGET  (-1)
 #define PATCH_WEIGHT_ASKING     (-2)
+// Nothing written: the load cell was out of range (services/load_cell.h). The
+// gate has logged it and the loop shows why.
+#define PATCH_WEIGHT_OVERLOAD   (-3)
 int patchSpoolmanWeight(float remaining, bool skip_cap_check = false);
 // True once the server has the spool archived; the tag question follows only then.
 bool patchArchiveSpool();

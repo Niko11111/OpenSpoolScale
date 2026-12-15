@@ -2286,6 +2286,25 @@ enum StringID {
   STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
   STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
   STR_LIST_SHOWN_OF,          // Link/copy list hint: %d rows shown of %d matching spools
+  STR_LOAD_CELL,               // Settings row and picker title: the load cell's rated capacity (issue #116)
+  STR_LOAD_CELL_NOT_SET,       // Load cell option: no size set, nothing is checked
+  STR_LOAD_CELL_KG,            // Load cell option: %u = rated load in kg
+  STR_LOAD_CELL_RECOMMENDED,   // Load cell picker: line under the 2 kg option
+  STR_LOAD_CELL_FOOTER,        // Load cell picker: note at the foot, plain text
+  STR_LOAD_CELL_SUB,           // Load cell row subtitle: %s = the size, e.g. 2 kg
+  STR_LOAD_CELL_SUB_NONE,      // Load cell row subtitle while no size is set
+  STR_LOAD_CELL_INFO,          // Load cell help popup and browser help, plain text
+  STR_W_LOAD_CELL_HINT,        // Web settings: line under the load cell row, plain text
+  STR_DIAG_LOAD_NOTICE_BANNER, // Main screen banner: load at or over the load cell's rated load
+  STR_DIAG_LOAD_NOTICE_TITLE,  // Diagnosis popup title, load at the rated load
+  STR_DIAG_LOAD_NOTICE_TEXT,   // Diagnosis popup text, formatted: a literal percent is %%
+  STR_DIAG_LOAD_OVER_BANNER,   // Main screen banner: load over 120 % of the rated load
+  STR_DIAG_LOAD_OVER_TITLE,    // Diagnosis popup title, load over the safe overload
+  STR_DIAG_LOAD_OVER_TEXT,     // Diagnosis popup text, formatted: a literal percent is %%
+  STR_LOAD_REFUSED_TITLE,      // Popup title after a weight was refused for the load cell's range
+  STR_LOAD_REFUSED_TEXT,       // Popup text, formatted: %s = the cell size, e.g. 2 kg; a literal percent is %%
+  STR_LOAD_CELL_SUB_NO_ZERO,  // Load cell row subtitle before a calibration under this firmware: %s = the size
+  STR_SETUP_CELL_TEXT,        // First setup, load cell step: what the size is for, plain text
   STR_COUNT
 };
 

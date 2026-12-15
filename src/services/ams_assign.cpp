@@ -6,6 +6,7 @@
 #include "backend.h"
 #include "filaman_api.h"
 #include "hardware/sd_logger.h"
+#include "load_cell.h"
 #include "spoolman_actions.h"
 
 uint8_t g_ams_mode      = AMS_OFF;
@@ -44,6 +45,13 @@ bool amsAskActive() {
 void amsNoteMeasurement(int spool_id, float netto_g, float gross_g,
                         bool already_reported) {
   if (spool_id <= 0) return;
+  // A reading out of the load cell's range is never reported, so no
+  // question on removal is set up for it: a yes would only be refused again
+  // (services/load_cell.h). Checked here, where all three weighings meet.
+  if (loadCellOutOfRange(gross_g)) {
+    logSDf("AMS: id=%d not noted, the reading is out of the load cell's range", spool_id);
+    return;
+  }
   s_pending.active           = true;
   s_pending.spool_id         = spool_id;
   s_pending.netto_g          = netto_g;
@@ -144,6 +152,12 @@ bool amsCommitWithWindow() {
   const float netto    = s_pending.netto_g;
   const bool  written  = s_pending.already_reported;
   amsDropPending();
+
+  // Before the window is armed, which is a request of its own. The noted
+  // reading is checked rather than the pad, which is empty again by now;
+  // a note is not taken out of range, but the cell may have been set smaller
+  // since (services/load_cell.h).
+  if (!loadCellMayWrite(gross, "AMS report")) return false;
 
   int code = amsWriteEnabled(true);
   if (code != 200) {

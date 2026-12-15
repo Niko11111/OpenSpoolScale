@@ -4,8 +4,9 @@
 // shows it. A switch writes through /api/settings like the backend options; a
 // row with a screen of its own on the device gets what the browser can offer
 // instead - the tag settings folded out, the bag as a number, the last used
-// mode as a choice - or says that it is set at the scale. A row the device
-// alone shows (SIDES_DEVICE: drying, which has a tab of its own) is left out.
+// mode and the load cell as a choice - or says that it is set at the scale. A
+// row the device alone shows (SIDES_DEVICE: drying, which has a tab of its
+// own) is left out.
 #include "web/pages/page_config_scale.h"
 
 #include <Arduino.h>
@@ -19,6 +20,7 @@
 #include "hardware/scale_state.h"
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
+#include "services/load_cell.h"
 #include "services/prefs_store.h"
 #include "services/settings_registry.h"
 #include "services/tag_read_mode.h"
@@ -201,6 +203,27 @@ static void bagRow(String& h, const SettingDesc& s, const char* sub) {
   rowEnd(h, "div");
 }
 
+// The load cell's rated capacity (issue #116): the device's picker as a
+// choice, written through /api/settings like the switches. Beside the
+// calibration, as on the device. The help circle carries what the limits do.
+static void loadCellRow(String& h, const SettingDesc& s, const char* sub) {
+  rowStart(h, "div", "w", s, sub);
+  helpButton(h, s);
+  h += F("<select id='lc'>");
+  for (uint8_t v = 0; v < LOAD_CELL_OPTION_COUNT; v++) {
+    char name[LOAD_CELL_NAME_BYTES];
+    loadCellOptionName(v, name, sizeof(name));
+    h += F("<option value='");
+    h += String((unsigned)v);
+    h += v == g_load_cell ? F("' selected>") : F("'>");
+    h += htmlEsc(name);
+    h += F("</option>");
+  }
+  h += F("</select>");
+  rowEnd(h, "div");
+  helpText(h, s);
+}
+
 // Calibrating needs a weight on the pad; its reset asks at the scale.
 static void deviceRow(String& h, const SettingDesc& s, const char* sub) {
   rowStart(h, "div", nullptr, s, sub);
@@ -216,6 +239,7 @@ static void deviceRow(String& h, const SettingDesc& s, const char* sub) {
 static const char* rowSub(const SettingDesc& s, char* buf, size_t n) {
   if (s.opens == OPEN_SCALE_FITTED) return T(STR_W_SCALE_FITTED_HINT);
   if (s.opens == OPEN_BAG)          return T(STR_BAG_DESC);
+  if (s.opens == OPEN_LOAD_CELL)    return T(STR_W_LOAD_CELL_HINT);
   settingSubtitle(s, buf, n);
   return buf;
 }
@@ -229,6 +253,7 @@ static void scaleRow(String& h, const SettingDesc& s) {
     case OPEN_TAG_READ:     foldRow(h, s, sub); return;
     case OPEN_LAST_USED:    lastUsedRow(h, s, sub); return;
     case OPEN_BAG:          bagRow(h, s, sub); return;
+    case OPEN_LOAD_CELL:    loadCellRow(h, s, sub); return;
     default: break;
   }
   if (s.kind == SET_BOOL) boolRow(h, s, sub);
@@ -270,6 +295,10 @@ void configScaleScript(String& h) {
          "const p=$(b.dataset.oi);if(p)p.classList.toggle('open');});});"
          "const lu=$('lu');if(lu){let was=lu.value;lu.addEventListener('change',()=>{"
          "const want=lu.value;post('/api/lumode',want).then(r=>{if(r.ok){was=want;scRows();}else lu.value=was;"
+         "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
+         // The load cell goes through the settings table like the switches.
+         "const lc=$('lc');if(lc){let was=lc.value;lc.addEventListener('change',()=>{"
+         "const want=lc.value;post('/api/settings','cell_cap='+want).then(r=>{if(r.ok){was=want;scRows();}else lc.value=was;"
          "flash('sc-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          // The scale answers with the grams it kept, which is what the field
          // shows afterwards; a refusal says why.

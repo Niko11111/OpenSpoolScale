@@ -23,6 +23,7 @@
 #include "lang.h"
 #include "services/backend.h"
 #include "services/backend_profiles.h"
+#include "services/load_cell.h"
 #include "services/server_reach.h"
 #include "services/spool_cache.h"
 #include "services/time_service.h"
@@ -49,6 +50,9 @@ bool reactivateSpool(float remaining) {
   // the weight path does it: the callers computed remaining as pad minus
   // sm_spool_weight, so adding it back is what the pad showed.
   const float gross = remaining + sm_spool_weight;
+  // A weight read outside the load cell's range brings nothing back: it is
+  // the weight the spool would come back with (services/load_cell.h).
+  if (!loadCellMayWrite(gross, "reactivation")) return false;
   int code = serverReachNote(backendReactivateSpool(cfg_spoolman_base, sm_id, remaining, gross), true);
   logSDf("REACTIVATE ID=%d remaining=%.1fg gross=%.1fg HTTP %d",
          sm_id, remaining, gross, code);
@@ -69,6 +73,14 @@ bool reactivateSpool(float remaining) {
 int patchSpoolmanWeight(float remaining, bool skip_cap_check) {
   if (!wifi_ok) { Serial.println("patchSpoolmanWeight: no WiFi"); return PATCH_WEIGHT_NO_TARGET; }
   if (!sm_found || sm_id == 0) { Serial.println("patchSpoolmanWeight: no spool"); return PATCH_WEIGHT_NO_TARGET; }
+
+  // Every weighing reaches a backend through here - the popup, the automatic
+  // weighing, the AMS report, the label question - on Spoolman, FilaMan,
+  // BamBuddy and the online service alike, so the load cell's range is
+  // checked here once rather than at every button. remaining + the empty
+  // spool is the reading the value came from, the same sum `measured` below
+  // hands the backends.
+  if (!loadCellMayWrite(remaining + sm_spool_weight, "weight")) return PATCH_WEIGHT_OVERLOAD;
 
   // Giving an archived spool a weight is asking for it back. Writing the weight
   // alone would leave it archived AND full, a state no backend has a name for
@@ -751,6 +763,9 @@ void unlinkTagOnReader(int spool_id, bool all) {
 void patchInitialWeight(float initial_w) {
   if (!wifi_ok) { Serial.println("patchInitialWeight: kein WiFi"); return; }
   if (!sm_found || sm_id == 0) { Serial.println("patchInitialWeight: keine Spule"); return; }
+  // Every caller hands a value read off the pad, or one that follows from a
+  // reading: a new spool taken as full, the label raised to what was weighed.
+  if (!loadCellMayWrite(-1.0f, "initial weight")) return;
   Serial.printf("PATCH initial_weight: %.1fg\n", initial_w);
   int code = serverReachNote(backendPatchInitialWeight(cfg_spoolman_base, sm_id, initial_w), true);
   if (backendWriteOk(code)) {

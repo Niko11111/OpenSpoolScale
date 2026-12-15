@@ -152,6 +152,7 @@
 #include "ui/weight_format.h"
 #include "lang.h"
 #include "ui/theme.h"
+#include "ui/load_cell_ui.h"
 #include "ui/unknown_spool_popup.h"
 #include "ui/spool_id_pad.h"
 #include "ui/status_scroll.h"
@@ -819,6 +820,7 @@ void appLoop() {
   handleSpoolFlowDeferredActions();
   // After the flow's own actions, so a way the card opens is taken this pass.
   unknownSpoolTick();
+  loadCellUiTick();               // the load cell's range: picker, refusal, weight colour
   if (show_bag_pending) {
     show_bag_pending = false;
     showBagPad();

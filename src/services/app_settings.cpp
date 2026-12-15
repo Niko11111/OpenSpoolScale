@@ -13,6 +13,7 @@
 #include "drying_config.h"
 #include "lang.h"
 #include "list_limits.h"
+#include "load_cell.h"
 #include "device_name.h"
 #include "ota_state.h"
 #include "prefs_store.h"
@@ -61,6 +62,9 @@ void loadPrefs() {
     prefsPutFloat("cal_factor", cal_factor);
   }
   zero_offset = prefsGetInt("zero_offset", 0);
+  // The calibration's own zero, beside the tare's: what the cell carries is
+  // counted from it (services/load_cell.cpp).
+  loadCellLoadCalZero();
   // No bag until one is entered. Only a value saved on the bag screen
   // survives this default: an installation that never opened that screen ran
   // on the old 50 g default and starts without a bag from 0.8.3 on, which

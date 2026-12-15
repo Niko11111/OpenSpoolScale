@@ -9,6 +9,7 @@
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
 #include "lang.h"
+#include "services/load_cell.h"
 #include "services/user_options.h"
 #include "services/zero_check.h"
 
@@ -146,6 +147,12 @@ void diagnosticsTick() {
     // no "calibrated" flag in NVS - one would read false for every device that
     // was calibrated before this code existed.
     next = DIAG_SCALE_UNCALIBRATED;
+  } else if (loadCellCurrent() != LOAD_OK) {
+    // Ahead of everything about measurement quality: it is happening on the
+    // pad right now, the one finding that can damage the cell, and it goes
+    // with one movement of the hand. Only ever set on a calibrated scale with
+    // a cell chosen in the settings (services/load_cell.cpp).
+    next = loadCellCurrent() == LOAD_OVER ? DIAG_LOAD_OVER : DIAG_LOAD_NOTICE;
   } else if (scale_ready && zero_suspect) {
     // Ahead of the swapped cell: right after a boot the two read the same,
     // and the zero is both far more common and fixed with one press. A cell
@@ -210,6 +217,8 @@ int diagBannerString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_BANNER;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_BANNER;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_BANNER;
+    case DIAG_LOAD_NOTICE:        return STR_DIAG_LOAD_NOTICE_BANNER;
+    case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_BANNER;
     default:                      return STR_DIAG_UNCAL_BANNER;
   }
 }
@@ -224,6 +233,8 @@ int diagTitleString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TITLE;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TITLE;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TITLE;
+    case DIAG_LOAD_NOTICE:        return STR_DIAG_LOAD_NOTICE_TITLE;
+    case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_TITLE;
     default:                      return STR_DIAG_UNCAL_TITLE;
   }
 }
@@ -238,6 +249,8 @@ int diagTextString(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return STR_DIAG_INVERTED_TEXT;
     case DIAG_SCALE_NOISY:        return STR_DIAG_NOISY_TEXT;
     case DIAG_SCALE_ZERO_OFF:     return STR_DIAG_ZERO_TEXT;
+    case DIAG_LOAD_NOTICE:        return STR_DIAG_LOAD_NOTICE_TEXT;
+    case DIAG_LOAD_OVER:          return STR_DIAG_LOAD_OVER_TEXT;
     default:                      return STR_DIAG_UNCAL_TEXT;
   }
 }
@@ -256,6 +269,9 @@ DiagAction diagAction(DiagCode c) {
     // once the pad is empty: a tare offered here would be pressed with the
     // spool still on it, which is how the zero went wrong in the first place.
     case DIAG_SCALE_ZERO_OFF:     return DIAG_ACT_NONE;
+    // Taking the spool off is the whole fix, and no button does that.
+    case DIAG_LOAD_NOTICE:
+    case DIAG_LOAD_OVER:          return DIAG_ACT_NONE;
     // A swapped pair and a loose wire both mean opening the enclosure. There
     // is nothing to press here, and a button that only closes the popup would
     // pretend otherwise.
@@ -274,6 +290,8 @@ const char *diagName(DiagCode c) {
     case DIAG_SCALE_INVERTED:     return "load cell reversed";
     case DIAG_SCALE_NOISY:        return "load cell noisy";
     case DIAG_SCALE_ZERO_OFF:     return "zero point off";
+    case DIAG_LOAD_NOTICE:        return "load cell at rated load";
+    case DIAG_LOAD_OVER:          return "load cell over safe overload";
   }
   return "?";
 }

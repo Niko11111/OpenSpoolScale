@@ -54,6 +54,8 @@ bp2_user	web	-	web/pages/page_backend_online.cpp:backendProfileStoreOnline	a use
 bright	device	ui/display_screen.cpp	-	follows with section Display/Sound
 cal_factor	device	ui/factor_screen.cpp:saveCalFactor	-	calibrating needs a weight on the scale
 cal_reset	device	registry	-	a confirmation at the scale, no value of its own
+cal_zero	internal	-	-	the raw zero of the last calibration, which the load on the cell is counted from (services/load_cell.cpp)
+cell_cap	both	registry	registry
 clim_f	device	ui/language_screen.cpp:climateSetFahrenheit	-	follows with section System
 creality	internal	-	-	the on/off switch of an older firmware, read once to move it
 creality_l	internal	-	-	whether a Creality tag has been seen here
