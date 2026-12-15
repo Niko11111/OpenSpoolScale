@@ -71,6 +71,13 @@ struct TagLinkReport {
   // TLJ_MOVE: the tag is already off from_spool when what followed failed. It
   // then belongs to no spool, which the page has to say.
   bool    unlinked;
+  // A move that succeeded: the spool the tag came off, worth offering to
+  // archive because it reads empty (issue #121). 0 when there is nothing to
+  // offer. left_kind: 1 the old spool's stored remaining weight is at or below
+  // the empty threshold, 2 it still holds filament - the "also archive" choice
+  // for a stored weight that may be out of date.
+  int     left_spool;
+  uint8_t left_kind;
 };
 
 // Parks a link of the tag the page showed - uid as tagCachedUid() gave it -
@@ -129,3 +136,14 @@ int tagLinkAfterWrite(int spool_id, const char* uid);
 // and a list field with appending switched on. Everywhere else the new tag
 // takes the place of the old one, and the page's question has to say so.
 bool tagLinkKeepsOtherTags();
+
+// The spool a moved tag left behind, offered to the page for archiving. Its own
+// request, beside the link queue: it addresses a spool, not the tag on the
+// reader, so the queue's tag checks do not apply. Parked here like the rest and
+// carried out by tagLinkTick() on the loop.
+bool tagLinkArchiveRequest(int spool_id);
+// What the page's poll reads: the spool the archive was about (0 none), and its
+// result in HTTP terms - 0 nothing running, 200 archived, anything else the
+// server's answer. The page shows the result once and then lets it stand.
+int  tagLinkArchiveSpool();
+int  tagLinkArchiveResult();

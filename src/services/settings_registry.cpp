@@ -150,6 +150,13 @@ static const char* bagSub() {
   return buf;
 }
 
+// The grams at or below which a spool counts as empty, as the current value.
+static const char* emptyThreshSub() {
+  static char buf[32];
+  snprintf(buf, sizeof(buf), T(STR_BAG_CURRENT), g_empty_threshold_g);
+  return buf;
+}
+
 static const char* calSub() {
   static char buf[32];
   snprintf(buf, sizeof(buf), T(STR_CAL_FACTOR_SHORT), cal_factor);
@@ -382,6 +389,14 @@ const SettingDesc SETTINGS[] = {
     STR_BTN_BAGWEIGHT, 0, 0, LV_SYMBOL_DRIVE,
     0, 0, nullptr,
     appliesScale, bagSub, nullptr, OPEN_BAG, nullptr, false,
+    false, SEC_SCALE },
+
+  // Not behind a load cell: the value is the backend's remaining weight, so a
+  // scale-less spool terminal also offers to archive the spool a tag left.
+  { "empty_thresh", SET_SUBMENU, SC_ALL, nullptr,
+    STR_EMPTY_THRESH_ROW, 0, STR_EMPTY_THRESH_INFO, LV_SYMBOL_TRASH,
+    0, 0, nullptr,
+    nullptr, emptyThreshSub, nullptr, OPEN_EMPTY_THRESHOLD, nullptr, false,
     false, SEC_SCALE },
 
   // Sending the weight on its own. Also a switch in the weight popup, where

@@ -178,6 +178,7 @@ bool  scale_filter_full = false;
 lv_obj_t *lbl_weight_main_lbl = nullptr;
 
 float bag_weight_g = 0.0f;
+float g_empty_threshold_g = EMPTY_THRESHOLD_DEFAULT_G;
 
 char spoolman_queried_uid[24] = "";
 char ntag_handled_uid[24] = "";

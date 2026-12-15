@@ -66,6 +66,13 @@ void loadPrefs() {
   // on the old 50 g default and starts without a bag from 0.8.3 on, which
   // the release notes say.
   bag_weight_g = prefsGetFloat("bag_weight", 0.0f);
+  // The empty threshold is not a scale reading, so it loads here rather than
+  // beside the bag. A value outside the window is repaired like the other
+  // persisted numbers: a corrupt cell must not turn every move into a nag.
+  g_empty_threshold_g = prefsGetFloat("empty_thresh", EMPTY_THRESHOLD_DEFAULT_G);
+  if (!isfinite(g_empty_threshold_g) ||
+      g_empty_threshold_g < 0.0f || g_empty_threshold_g > EMPTY_THRESHOLD_MAX_G)
+    g_empty_threshold_g = EMPTY_THRESHOLD_DEFAULT_G;
 
   spool_list_limit = (int)prefsGetUChar("list_limit", SPOOL_LIST_LIMIT_DEFAULT);
   if (spool_list_limit < 5) spool_list_limit = 5;
@@ -217,4 +224,10 @@ void saveSpoolmanIP(const char* ip) {
   cfg_spoolman_ip[sizeof(cfg_spoolman_ip)-1] = '\0';
   backendComposeBase(cfg_spoolman_base, sizeof(cfg_spoolman_base), ip);
   prefsPutString("spoolman_ip", ip);
+}
+
+void saveEmptyThreshold(float grams) {
+  g_empty_threshold_g = grams;
+  prefsPutFloat("empty_thresh", grams);
+  Serial.printf("empty_thresh saved: %.1fg\n", grams);
 }

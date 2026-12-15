@@ -13,6 +13,7 @@ extern bool setup_done_pending;
 // back button sits on the screen that goes.
 extern bool cal_setup_back_pending;
 extern bool show_bag_pending;
+extern bool show_empty_thresh_pending;
 extern bool show_factor_pending;
 // The calibration reset was confirmed. Deferred like every other write reached
 // from an LVGL callback, and because it rebuilds the screen the button sits on.

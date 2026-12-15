@@ -103,6 +103,7 @@
 #include "ui/online_screen.h"
 #include "ui/filaman_options_screen.h"
 #include "ui/bag_screen.h"
+#include "ui/empty_thresh_screen.h"
 #include "ui/bambuddy_options_screen.h"
 #include "ui/spoolman_options_screen.h"
 #include "ui/tag_companion_screen.h"
@@ -822,6 +823,10 @@ void appLoop() {
   if (show_bag_pending) {
     show_bag_pending = false;
     showBagPad();
+  }
+  if (show_empty_thresh_pending) {
+    show_empty_thresh_pending = false;
+    showEmptyThreshPad();
   }
   if (show_factor_pending) {
     show_factor_pending = false;

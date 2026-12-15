@@ -101,7 +101,11 @@ String tagLinkPollJson() {
          ",\"linkother\":"   + r->other_spool +
          ",\"linkfrom\":"    + r->from_spool +
          ",\"linkwrite\":"   + (r->write ? "true" : "false") +
-         ",\"linkfmt\":"     + (int)r->fmt;
+         ",\"linkfmt\":"     + (int)r->fmt +
+         ",\"linkleft\":"    + r->left_spool +
+         ",\"linkleftk\":"   + (int)r->left_kind +
+         ",\"arc\":"         + tagLinkArchiveResult() +
+         ",\"arcspool\":"    + tagLinkArchiveSpool();
 }
 
 String tagLinkScript() {
@@ -113,9 +117,18 @@ String tagLinkScript() {
   h += F(",unq0:");  h += jsStr(T(STR_W_TL_UNLINK_ASK_ANY));
   h += F(",unbtn:"); h += jsStr(T(STR_W_TL_UNLINK_BTN));
   h += F(",cfmv:");  h += jsStr(T(STR_W_CFS_MOVE_NOTE));
+  // The archive of the spool a moved tag left behind: the empty question, the
+  // "also archive" fallback, the button, and the two outcomes.
+  h += F(",arq:");   h += jsStr(T(STR_ARCHIVE_LEFT_ASK));
+  h += F(",arq2:");  h += jsStr(T(STR_ARCHIVE_LEFT_ALSO));
+  h += F(",arbtn:"); h += jsStr(T(STR_WP_ARCHIVE));
+  h += F(",arok:");  h += jsStr(T(STR_ARCHIVE_LEFT_DONE));
+  h += F(",arfail:");h += jsStr(T(STR_ARCHIVE_LEFT_FAILED));
   h += F("};"
          // Asked once per answer the scale gives, like the mismatch question.
          "let tlAsked='';"
+         // The archive result, shown once per spool and code.
+         "let arcShown='';"
          // The page's offer of a second tag follows a write it asked for. A
          // write the check stopped never ran, so the offer goes with it, and
          // comes back once the answer has the write going after all.
@@ -148,6 +161,19 @@ String tagLinkScript() {
          "fetch('/api/tag/unlink',{method:'POST',body:u})"
          ".then(r=>r.json()).then(x=>{if(!x.ok)stat('bad',M.lbusy,'');})"
          ".catch(()=>{});after();});}"
+         // A move left its old spool behind. If it reads empty - or the page
+         // offers the choice anyway - ask whether to archive it. Yes parks the
+         // archive; the poll reports its result through tlArc().
+         "function tlArchiveLeft(d){if(!d.linkleft||!d.linkspool)return;"
+         "const k='ar'+d.linkspool+','+d.linkleft;if(tlAsked===k)return;tlAsked=k;"
+         "const q=(d.linkleftk===1?TL.arq:TL.arq2).replace('%d',d.linkleft);"
+         "ask(q,TL.arbtn,false,'rm').then(ok=>{if(!ok)return;"
+         "fetch('/api/tag/archive',{method:'POST',body:String(d.linkleft)})"
+         ".then(r=>r.json()).then(x=>{if(!x.ok)stat('bad',M.lbusy,'');})"
+         ".catch(()=>{});after();});}"
+         "function tlArc(d){if(!d.arc)return;const k=d.arcspool+':'+d.arc;"
+         "if(arcShown===k)return;arcShown=k;const ok=d.arc>=200&&d.arc<300;"
+         "stat(ok?'ok':'bad',(ok?TL.arok:TL.arfail).replace('%s',d.arcspool),'');}"
          "function tlSync(){const b=document.getElementById('tg-unl');"
          "if(b)b.disabled=!tgUid||tgState==='pending';}"
          "document.addEventListener('DOMContentLoaded',()=>{"
@@ -224,5 +250,12 @@ void tagLinkRoutes(WebServer& srv) {
     String uid = srv.arg("plain");
     uid.trim();
     sendOk(srv, tagUnlinkRequest(uid.c_str()));
+  });
+
+  // "spool": archive the spool a moved tag left behind (issue #121). Parked;
+  // tagLinkTick() sends the request and the poll reports its result.
+  srv.on("/api/tag/archive", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_MAINT, T(STR_W_NAV_TAGS))) return;
+    sendOk(srv, tagLinkArchiveRequest(srv.arg("plain").toInt()));
   });
 }

@@ -502,7 +502,7 @@ static String body() {
          // says both in its one sentence.
          "if(d.state=='pending')stat('busy',d.message,M.keep,true);"
          "else if(d.linkstate=='pending')stat('busy',d.linkmsg,'',true);"
-         "else if(d.linkstate=='ok')stat('ok',d.linkmsg,'');"
+         "else if(d.linkstate=='ok'){stat('ok',d.linkmsg,'');tlArchiveLeft(d);}"
          "else if(d.linkstate=='error')stat('bad',d.linkmsg,'');"
          // Another spool holds the tag: the page asks whether to move it.
          "else if(d.linkstate=='held'){stat('bad',d.linkmsg,'');tlHeld(d);}"
@@ -517,6 +517,8 @@ static String body() {
          "else if(d.state=='ok')stat('ok',d.message,'');"
          "else if(d.state=='error')stat('bad',d.message,M.retry);"
          "else stat('','','');"
+         // The archive of a spool a move left behind, reported once it is done.
+         "tlArc(d);"
          "second(d);}).catch(()=>{});}"
          // One panel for whatever runs: a spinner and a moving bar while it
          // does, a mark and a coloured frame once it is done.

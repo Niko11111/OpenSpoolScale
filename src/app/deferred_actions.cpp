@@ -8,6 +8,7 @@ bool cal_reminder_pending = false;
 bool setup_done_pending   = false;
 bool cal_setup_back_pending = false;
 bool show_bag_pending = false;
+bool show_empty_thresh_pending = false;
 bool show_factor_pending = false;
 bool cal_reset_pending = false;
 bool scale_sub_rebuild_pending = false;

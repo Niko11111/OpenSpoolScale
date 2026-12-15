@@ -5015,6 +5015,27 @@ const char* const STRINGS[][3] = {
   { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
     "%d of %d spools shown - missing one? Use Spool-ID",
     "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
+  { "Leerspulen-Schwelle",
+    "Empty spool threshold",
+    "Seuil de bobine vide" },  // STR_EMPTY_THRESH_ROW
+  { "Restgewicht, ab dem eine Spule als leer gilt.",
+    "Remaining weight below which a spool counts as empty.",
+    "Poids restant sous lequel une bobine est vide." },  // STR_EMPTY_THRESH_INFO
+  { "Spule #%d ist leer. Archivieren?",
+    "Spool #%d is empty. Archive it?",
+    "Bobine #%d vide. L'archiver ?" },  // STR_ARCHIVE_LEFT_ASK
+  { "Soll Spule #%d ebenfalls archiviert werden?",
+    "Also archive spool #%d?",
+    "Archiver aussi la bobine #%d ?" },  // STR_ARCHIVE_LEFT_ALSO
+  { "Der gespeicherte Restwert kann veraltet sein.",
+    "The stored remaining weight may be out of date.",
+    "Le poids restant enregistré peut être périmé." },  // STR_ARCHIVE_LEFT_HINT
+  { "Spule #%s wurde archiviert.",
+    "Spool #%s was archived.",
+    "Bobine #%s archivée." },  // STR_ARCHIVE_LEFT_DONE
+  { "Spule #%s konnte nicht archiviert werden.",
+    "Spool #%s could not be archived.",
+    "La bobine #%s n'a pas pu être archivée." },  // STR_ARCHIVE_LEFT_FAILED
 };
 
 StringID tagWriteResultString(uint8_t code) {

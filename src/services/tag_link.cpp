@@ -55,6 +55,13 @@ static bool          s_write        = false;
 static uint8_t       s_fmt          = 0;
 static uint8_t       s_cfs_asked    = 0;   // TLJ_WRITE as CFS: the question answered
 
+// The spool a moved tag left behind, offered to the page for archiving. Its own
+// one-slot request, beside the link queue: it names a spool, not the tag on the
+// reader, so none of the queue's tag checks apply.
+static bool          s_archive_pending = false;
+static int           s_archive_spool   = 0;
+static int           s_archive_result  = 0;   // 0 none, 200 archived, else HTTP
+
 // The target's tag fields when it is not the spool on the scale. Static
 // because patchSpoolTag() takes pointers and the values have to outlive the
 // fetch that filled them.
@@ -74,6 +81,9 @@ static bool park(uint8_t job, int spool_id, const char* uid) {
   s_write    = false;
   s_fmt      = 0;
   s_cfs_asked = 0;
+  // A new link action supersedes the archive result the page may still show.
+  s_archive_result = 0;
+  s_archive_spool   = 0;
   snprintf(s_uid, sizeof(s_uid), "%s", uid);
   s_report = { TL_BUSY, spool_id, 0, "", "" };
   s_report.job = job;
@@ -175,6 +185,46 @@ bool tagLinkKeepsOtherTags() {
   if (backendMode() != BACKEND_SPOOLMAN) return false;
   const TagFieldSpec& spec = tagFieldSelected();
   return spec.is_native || (spec.is_list && g_card_uids_write);
+}
+
+// ---- archive the spool a moved tag left behind (issue #121) -------------
+
+bool tagLinkArchiveRequest(int spool_id) {
+  if (s_archive_pending || spool_id <= 0) return false;
+  s_archive_pending = true;
+  s_archive_spool   = spool_id;
+  s_archive_result  = 0;
+  logSDf("TagLink: archive of left spool %d requested", spool_id);
+  return true;
+}
+
+int tagLinkArchiveSpool()  { return s_archive_spool; }
+int tagLinkArchiveResult() { return s_archive_result; }
+
+// What to offer for the spool a tag just moved off: 1 empty, 2 still holds
+// filament (the "also archive" choice), 0 nothing. The same reading the device
+// makes (spool_flow.cpp), from the backend's stored weight, never the pad.
+static int leftSpoolArchiveKind(int spool_id) {
+  if (!wifi_ok || spool_id <= 0) return 0;
+  // BSS, not the loop-task stack: see spool_detail.h.
+  static AmsSpoolDetail d;
+  if (backendGetSpoolDetail(spool_id, d) != 200 || !d.found) return 0;
+  return spoolArchiveOfferKind(d, g_empty_threshold_g);
+}
+
+// Runs the parked archive, on the loop. Its own request, so the link queue's
+// report and tag checks are left untouched.
+static void runArchiveLeftJob() {
+  const int id = s_archive_spool;
+  s_archive_pending = false;
+  const int code = backendPatchArchiveSpool(backendBaseUrl(), id);
+  logSDf("TagLink: archive of left spool %d HTTP %d", id, code);
+  s_archive_result = code;
+  if (backendWriteOk(code)) spoolCacheForget("spool archived, its tag moved on");
+  // The offer was answered; a page reload must not ask it again from a report
+  // that still stands.
+  s_report.left_spool = 0;
+  s_report.left_kind  = 0;
 }
 
 // The same reading as linkFillTagValues() in the link flow: quotes out,
@@ -457,6 +507,10 @@ int tagLinkAfterWrite(int spool_id, const char* uid) {
 }
 
 void tagLinkTick() {
+  // The archive of the spool a moved tag left behind runs first and apart from
+  // the link queue: it has no tag on the reader to wait for.
+  if (s_archive_pending) runArchiveLeftJob();
+
   if (!s_pending) {
     if (s_report.code != TL_NONE && s_report.code != TL_BUSY &&
         strcmp(tag_present ? g_tag.uid_str : "", s_answered_uid) != 0)
@@ -472,6 +526,15 @@ void tagLinkTick() {
   s_pending = false;
 
   s_report.code = runJob();
+  // A move that took the tag off its old spool and bound it to the new one may
+  // leave the old spool worth archiving. Judged from the backend here, on the
+  // loop, and handed to the page as data for its question.
+  s_report.left_spool = 0;
+  s_report.left_kind  = 0;
+  if (s_report.code == TL_OK && s_job == TLJ_MOVE && s_report.unlinked && s_from > 0) {
+    const int kind = leftSpoolArchiveKind(s_from);
+    if (kind) { s_report.left_spool = s_from; s_report.left_kind = (uint8_t)kind; }
+  }
   // For "changed" that is the new tag, which is the one the message is about.
   snprintf(s_answered_uid, sizeof(s_answered_uid), "%s", tag_present ? g_tag.uid_str : "");
   logSDf("TagLink: %s of tag %s, spool %d -> result %u, other spool %d",

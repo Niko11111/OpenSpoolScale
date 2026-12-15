@@ -216,6 +216,13 @@ extern float bag_weight_g;
 // 0 g means there is no bag: the main screen drops its bag line, the weight
 // popup its "with bag" button, and the menu row says so.
 inline bool bagInUse() { return bag_weight_g > 0.0f; }
+// Remaining weight at or below which a spool counts as empty, for the offer to
+// archive the spool a tag left behind when it moved to another (issue #121).
+// Shared with the empty-spool-on-pad detection (issue #120). Whole grams,
+// negative readings count as empty too. Read from the backend, never weighed.
+extern float g_empty_threshold_g;
+#define EMPTY_THRESHOLD_DEFAULT_G  10.0f
+#define EMPTY_THRESHOLD_MAX_G      200.0f
 extern char spoolman_queried_uid[24];
 // Which NTAG the poll has already dealt with. Distinct from the one above,
 // which means "asked the backend about this one" and is written only when the

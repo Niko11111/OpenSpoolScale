@@ -70,6 +70,7 @@ dry_r_*	web	-	web/pages/page_drying.cpp:/api/drying	part of the table per materi
 dry_s_*	web	-	web/pages/page_drying.cpp:/api/drying	part of the table per material, which needs a page
 dry_y_*	web	-	web/pages/page_drying.cpp:/api/drying	part of the table per material, which needs a page
 embed_any	both	registry	registry
+empty_thresh	both	ui/empty_thresh_screen.cpp:saveEmptyThreshold	web/pages/page_config_scale.cpp:/api/empty_thresh
 fair_card	internal	-	-	the trade fair card, set from the browser for one event
 filaman_dev	internal	-	-	the device token FilaMan hands out at registration
 filaman_host	both	ui/spoolman_screen.cpp:backendApplyHost	web/pages/page_backend.cpp:/api/host

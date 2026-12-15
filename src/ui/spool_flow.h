@@ -90,6 +90,8 @@ void spoolFlowExpectRemoteLink();
 void spoolFlowAskSecondTag(int spool_id);
 // The "move the tag off spool N?" question, for uiModalWaiting().
 bool isSpoolFlowTagMoveOpen();
+// The "archive the spool the tag left behind?" question, for uiModalWaiting().
+bool isSpoolFlowArchiveLeftOpen();
 void showVendorList();
 void showMaterialList(const char* vendor_name);
 void showMaterialSubList(const char* vendor_name, const char* material_prefix);

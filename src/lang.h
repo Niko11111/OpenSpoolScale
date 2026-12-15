@@ -2286,6 +2286,15 @@ enum StringID {
   STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
   STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
   STR_LIST_SHOWN_OF,          // Link/copy list hint: %d rows shown of %d matching spools
+  // Empty-spool threshold (setting shared with the pad detection, issue #120/#121)
+  STR_EMPTY_THRESH_ROW,       // settings row title, and the keypad it opens
+  STR_EMPTY_THRESH_INFO,      // its help text
+  // Archiving the spool a moved tag left behind (issue #121)
+  STR_ARCHIVE_LEFT_ASK,       // %d = the old spool: it reads empty, archive it?
+  STR_ARCHIVE_LEFT_ALSO,      // %d = the old spool: it still holds filament, archive anyway?
+  STR_ARCHIVE_LEFT_HINT,      // the note under "also archive": the stored weight may be stale
+  STR_ARCHIVE_LEFT_DONE,      // %s = the old spool id: archived
+  STR_ARCHIVE_LEFT_FAILED,    // %s = the old spool id: could not be archived
   STR_COUNT
 };
 

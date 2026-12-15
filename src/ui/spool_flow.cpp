@@ -1242,6 +1242,16 @@ static bool      s_move_is_bambu   = false;
 static bool      s_move_additional = false;  // it was the second tag
 static char      s_move_uid[40]    = "";
 
+// The spool a moved tag left behind, offered for archiving once the move is
+// through. The check reads the backend's stored remaining weight, never the
+// pad, so a refill already on the pad says nothing about the old spool.
+static lv_obj_t *scr_archive_left        = nullptr;
+static bool      archive_left_pending    = false;
+static bool      archive_left_close      = false;
+static bool      archive_left_yes        = false;
+static int       archive_left_id         = 0;
+static bool      archive_left_empty      = false;   // "is empty" vs "also archive?"
+
 // What the popup shows of each spool: id, vendor, material, name, and the
 // colour as a swatch. Fetched when the question is about to be asked, so the
 // user decides between two spools they can recognise, not between two ids.
@@ -1305,6 +1315,7 @@ static unsigned long s_remote_link_ms = 0;
 #define REMOTE_LINK_EXPECT_MS  20000UL
 
 bool isSpoolFlowTagMoveOpen() { return scr_tag_move != nullptr; }
+bool isSpoolFlowArchiveLeftOpen() { return scr_archive_left != nullptr; }
 
 void spoolFlowExpectRemoteLink() {
   s_remote_link_ms = millis() ? millis() : 1;
@@ -1736,6 +1747,134 @@ static void runTagMove() {
     link_tag_uid[sizeof(link_tag_uid) - 1] = '\0';
     doLinkPatch(s_move_spool_id, s_move_is_bambu);
   }
+}
+
+// ------------------------------------------------------------------
+//  Archiving the spool a moved tag left behind (issue #121)
+// ------------------------------------------------------------------
+
+// What to offer for the spool a tag just moved off: 1 reads empty, 2 still
+// holds filament (the "also archive" choice), 0 nothing. Read from the backend
+// so a refill already on the pad says nothing about the spool left behind.
+static int leftSpoolArchiveKind(int spool_id) {
+  if (!wifi_ok || spool_id <= 0) return 0;
+  // BSS, not the loop-task stack: the struct is 264 bytes and the loop task
+  // has 16 kB, see spool_detail.h.
+  static AmsSpoolDetail d;
+  if (backendGetSpoolDetail(spool_id, d) != 200 || !d.found) return 0;
+  return spoolArchiveOfferKind(d, g_empty_threshold_g);
+}
+
+// After a move succeeded, ask about the spool the tag came off. The popup
+// itself is built on the next pass, like the move question before it.
+static void offerArchiveLeftSpool() {
+  const int kind = leftSpoolArchiveKind(s_move_from_id);
+  if (kind == 0) return;
+  archive_left_id      = s_move_from_id;
+  archive_left_empty   = (kind == 1);
+  archive_left_pending = true;
+}
+
+static void showArchiveLeftPopup() {
+  releaseScreen(&scr_archive_left);
+  scr_archive_left = lv_obj_create(lv_scr_act());
+  lv_obj_set_size(scr_archive_left, 480, 320);
+  lv_obj_set_pos(scr_archive_left, 0, 0);
+  lv_obj_set_style_bg_color(scr_archive_left, lv_color_hex(UI_COL_SCRIM), 0);
+  lv_obj_set_style_bg_opa(scr_archive_left, UI_OPA_SCRIM, 0);
+  lv_obj_set_style_border_width(scr_archive_left, 0, 0);
+  lv_obj_set_style_radius(scr_archive_left, 0, 0);
+  lv_obj_set_style_pad_all(scr_archive_left, 0, 0);
+  lv_obj_clear_flag(scr_archive_left, LV_OBJ_FLAG_SCROLLABLE);
+
+  const int box_w = 400, box_h = archive_left_empty ? 210 : 240;
+  const int btn_w = 170, btn_h = 56;
+  lv_obj_t *box = lv_obj_create(scr_archive_left);
+  lv_obj_set_size(box, box_w, box_h);
+  lv_obj_align(box, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_set_style_bg_color(box, lv_color_hex(UI_COL_SURFACE), 0);
+  lv_obj_set_style_border_color(box, lv_color_hex(UI_COL_POPUP_BORDER), 0);
+  lv_obj_set_style_border_width(box, 2, 0);
+  lv_obj_set_style_radius(box, 12, 0);
+  lv_obj_set_style_pad_all(box, 0, 0);
+  lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
+
+  lv_obj_t *icon = lv_label_create(box);
+  lv_label_set_text(icon, LV_SYMBOL_TRASH);
+  lv_obj_set_style_text_color(icon, lv_color_hex(UI_COL_ARCHIVE_TEXT), 0);
+  lv_obj_set_style_text_font(icon, &lv_font_montserrat_ext_24, 0);
+  lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 14);
+
+  lv_obj_t *lbl_q = lv_label_create(box);
+  { char qb[96];
+    snprintf(qb, sizeof(qb),
+             T(archive_left_empty ? STR_ARCHIVE_LEFT_ASK : STR_ARCHIVE_LEFT_ALSO),
+             archive_left_id);
+    lv_label_set_text(lbl_q, qb); }
+  lv_obj_set_style_text_color(lbl_q, lv_color_hex(UI_COL_INK), 0);
+  lv_obj_set_style_text_font(lbl_q, &lv_font_montserrat_ext_18, 0);
+  lv_obj_set_style_text_align(lbl_q, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(lbl_q, LV_LABEL_LONG_WRAP);
+  lv_obj_set_width(lbl_q, box_w - 40);
+  lv_obj_align(lbl_q, LV_ALIGN_TOP_MID, 0, 54);
+
+  if (!archive_left_empty) {
+    lv_obj_t *lbl_h = lv_label_create(box);
+    lv_label_set_text(lbl_h, T(STR_ARCHIVE_LEFT_HINT));
+    lv_obj_set_style_text_color(lbl_h, lv_color_hex(UI_COL_INK_SOFT), 0);
+    lv_obj_set_style_text_font(lbl_h, &lv_font_montserrat_ext_14, 0);
+    lv_obj_set_style_text_align(lbl_h, LV_TEXT_ALIGN_CENTER, 0);
+    lv_label_set_long_mode(lbl_h, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(lbl_h, box_w - 40);
+    lv_obj_align(lbl_h, LV_ALIGN_TOP_MID, 0, 118);
+  }
+
+  const int btn_y = box_h - btn_h - 18;
+  lv_obj_t *btn_yes = lv_btn_create(box);
+  lv_obj_set_size(btn_yes, btn_w, btn_h);
+  lv_obj_set_pos(btn_yes, 12, btn_y);
+  lv_obj_set_style_radius(btn_yes, 8, 0);
+  lv_obj_add_event_cb(btn_yes, [](lv_event_t *e) {
+    archive_left_yes   = true;
+    archive_left_close = true;
+  }, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *lbl_yes = lv_label_create(btn_yes);
+  { char bb[32]; copyT(bb, sizeof(bb), STR_WP_ARCHIVE); lv_label_set_text(lbl_yes, bb); }
+  lv_obj_set_style_text_font(lbl_yes, &lv_font_montserrat_ext_18, 0);
+  lv_obj_center(lbl_yes);
+  uiBtnRole(btn_yes, BTN_CONFIRM);
+
+  lv_obj_t *btn_no = lv_btn_create(box);
+  lv_obj_set_size(btn_no, btn_w, btn_h);
+  lv_obj_set_pos(btn_no, box_w - btn_w - 12, btn_y);
+  lv_obj_set_style_radius(btn_no, 8, 0);
+  lv_obj_set_style_shadow_width(btn_no, 0, 0);
+  lv_obj_add_event_cb(btn_no, [](lv_event_t *e) {
+    archive_left_close = true;
+  }, LV_EVENT_CLICKED, NULL);
+  lv_obj_t *lbl_no = lv_label_create(btn_no);
+  { char cb[32]; copyT(cb, sizeof(cb), STR_CANCEL); lv_label_set_text(lbl_no, cb); }
+  lv_obj_set_style_text_font(lbl_no, &lv_font_montserrat_ext_18, 0);
+  lv_obj_center(lbl_no);
+  styleLeaveButton(btn_no);
+
+  logSDf("SHOW: ArchiveLeftPopup spool %d (%s)", archive_left_id,
+         archive_left_empty ? "empty" : "still has filament");
+}
+
+// Archives the spool the tag moved off, straight through the backend. The spool
+// is not on the pad, so patchArchiveSpool() - which works on sm_* - is not it.
+static void runArchiveLeft() {
+  const int id = archive_left_id;
+  archive_left_id = 0;
+  const int code = serverReachNote(backendPatchArchiveSpool(cfg_spoolman_base, id), true);
+  logSDf("ARCHIVE LEFT: spool %d HTTP %d", id, code);
+  const bool ok = backendWriteOk(code);
+  if (ok) spoolCacheForget("spool archived, its tag moved on");
+  char idbuf[12];
+  snprintf(idbuf, sizeof(idbuf), "%d", id);
+  showInfoPopupArg(STR_WP_ARCHIVE, ok ? STR_ARCHIVE_LEFT_DONE : STR_ARCHIVE_LEFT_FAILED,
+                   idbuf, ok ? INFO_DONE : INFO_WARN);
 }
 
 // ============================================================
@@ -3621,7 +3760,7 @@ void hideSpoolFlowOverlays() {
   lv_obj_t *const link_scr[] = {
     scr_link_entry, scr_link_warn_a, scr_link_warn_b,
     scr_link_vendor, scr_link_mat, scr_link_mat_sub, scr_link_spools,
-    scr_link_list, scr_link_confirm, scr_tag_move,
+    scr_link_list, scr_link_confirm, scr_tag_move, scr_archive_left,
     scr_copy_entry, scr_copy_list, scr_copy_confirm, tagCreatePopupScreen(), dbPickScreen(),
     unknownSpoolPopupScreen()
   };
@@ -3643,6 +3782,7 @@ void deleteSpoolFlowOverlays() {
   dbPickClose();
   releaseScreen(&scr_link_confirm);
   releaseScreen(&scr_tag_move);
+  releaseScreen(&scr_archive_left);
   releaseScreen(&scr_copy_entry);
   releaseScreen(&scr_copy_list);
   releaseScreen(&scr_copy_confirm);
@@ -3807,7 +3947,30 @@ void handleSpoolFlowDeferredActions() {
     releaseScreen(&scr_tag_move);
     if (tagmove_yes_pending) {
       tagmove_yes_pending = false;
+      s_last_link_ok = false;
       runTagMove();
+      // The move went through: offer to archive the spool it left behind. The
+      // check reads the backend, so it runs here on the loop, not in a callback.
+      if (s_last_link_ok) offerArchiveLeftSpool();
+    }
+  }
+
+  // ---- the spool a moved tag left behind --------------------------------
+  // Held back while the move's own follow-ups (the tag write, the second tag)
+  // are still armed or their question is up, so the two never stack. In the
+  // common case (both switches off) nothing is armed and the question shows
+  // straight after the move, as the issue asks.
+  if (archive_left_pending && tagwrite_after_link_id == 0 &&
+      secondtag_after_link_id == 0 && !uiModalWaiting()) {
+    archive_left_pending = false;
+    showArchiveLeftPopup();
+  }
+  if (archive_left_close) {
+    archive_left_close = false;
+    releaseScreen(&scr_archive_left);
+    if (archive_left_yes) {
+      archive_left_yes = false;
+      runArchiveLeft();
     }
   }
 

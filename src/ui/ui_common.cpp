@@ -46,6 +46,7 @@ bool uiModalWaiting() {
       || isSpoolFlowLinkEntryOpen()
       || isSecondTagPopupOpen()
       || isSpoolFlowTagMoveOpen()
+      || isSpoolFlowArchiveLeftOpen()
       || isAmsAssignPopupOpen()
       || isAmsDetailPopupOpen();
 }
@@ -618,6 +619,7 @@ static void openFromRow(SettingScreen opens) {
     case OPEN_TAG_READ:        show_tagread_pending         = true; break;
     case OPEN_LAST_USED:       show_lastused_pending        = true; break;
     case OPEN_BAG:             show_bag_pending             = true; break;
+    case OPEN_EMPTY_THRESHOLD: show_empty_thresh_pending    = true; break;
     case OPEN_CALIBRATE:       show_factor_pending          = true; break;
     // Asks first; the reset itself runs on the loop (cal_reset_pending).
     case OPEN_CAL_RESET: {

@@ -192,3 +192,19 @@ struct AmsUnitSpools {
 
 static_assert(sizeof(AmsUnitSpools) <= 80,
               "AmsUnitSpools outgrew its budget, check where it is stored");
+
+// ------------------------------------------------------------
+//  An archive offer's verdict on a spool, from its stored state
+//
+//  What "offer to archive the spool a moved tag left behind" makes of a spool
+//  (issue #121): 1 it reads empty - remaining weight at or below the threshold,
+//  negative readings included - 2 it still holds filament, so only the "also
+//  archive" choice is offered, 0 no offer at all (never weighed, or already
+//  archived). Shared by the device's move flow (spool_flow.cpp) and the tag
+//  page in the browser (tag_link.cpp), so the two cannot drift.
+// ------------------------------------------------------------
+static inline int spoolArchiveOfferKind(const AmsSpoolDetail& d,
+                                        float empty_threshold_g) {
+  if (d.archived || d.remaining_g == SD_WEIGHT_NA) return 0;
+  return d.remaining_g <= empty_threshold_g ? 1 : 2;
+}
