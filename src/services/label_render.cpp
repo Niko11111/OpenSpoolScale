@@ -551,7 +551,7 @@ struct LabelDots { uint16_t content_w, h, row_w; };
 
 static LabelDots labelDots(const LabelPrinterConfig& printer) {
   const LabelDots d{ labelPrinterContentWidth(printer.model, printer.media_width_mm),
-                     labelPrinterDotsForMm(printer.model, printer.media_length_mm),
+                     labelPrinterRasterHeight(printer.model, printer.media_length_mm),
                      labelPrinterRasterWidth(printer.model, printer.media_width_mm) };
   if (!d.row_w || !d.h || d.content_w > d.row_w) return LabelDots{ 0, 0, 0 };
   return d;
@@ -690,7 +690,7 @@ bool labelRenderCalibration(const LabelPrinterConfig& printer, LabelRaster* out)
   if (labelPrinterIsTape(printer.model)) return labelRenderTest(printer, out);
   *out = LabelRaster{};
   const uint16_t content_w = labelPrinterContentWidth(printer.model, printer.media_width_mm);
-  const uint16_t h = labelPrinterDotsForMm(printer.model, printer.media_length_mm);
+  const uint16_t h = labelPrinterRasterHeight(printer.model, printer.media_length_mm);
   const uint16_t row_w = labelPrinterRasterWidth(printer.model, printer.media_width_mm);
   if (!row_w || !h || content_w > row_w) return false;
   setDpi(labelPrinterProfile(printer.model).dpi);
@@ -916,7 +916,7 @@ int labelIdShareLimit(const LabelPrinterConfig& printer, const LabelLayout& layo
                       const SpoolLabelData& in) {
   if (!labelPresetIsBigId(layout.preset) || labelPrinterIsTape(printer.model)) return 0;
   const uint16_t content_w = labelPrinterContentWidth(printer.model, printer.media_width_mm);
-  const uint16_t h = labelPrinterDotsForMm(printer.model, printer.media_length_mm);
+  const uint16_t h = labelPrinterRasterHeight(printer.model, printer.media_length_mm);
   setDpi(labelPrinterProfile(printer.model).dpi);
   const bool turned = labelLayoutOption(layout, LO_PORTRAIT);
   setTurned(turned);

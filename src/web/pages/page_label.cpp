@@ -605,7 +605,8 @@ static void scriptFunctions(String& h) {
   h += String((int)LF_COLOR);
   // CSS pixels per millimetre of label in the preview.
   h += F(",PPM=8");
-  h += F(";let S=null,shown='',timer=0,srcKey='',K=0;"
+  h += F(";let S=null,shown='',timer=0,srcKey='',K=0,previewUrl='',previewRequest=0;"
+         "let stateRequest=0,loading=false,posting=false;"
          "function bigId(p){return p===BI1||p===BI2;}"
          // The kind last looked at, per browser: a convenience, not state.
          "try{K=localStorage.getItem('lbkind')==='1'?1:0;}catch(e){}"
@@ -618,18 +619,27 @@ static void scriptFunctions(String& h) {
          "i.checked=!!(m&(1<<(+i.dataset.b)));});}"
          // A FilaMan preset: the server's picture once it is in, else why not.
          "function srv(d){return d.source>0&&d.fm!=='absent';}"
-         "function picServer(d){const m=$('lp-s');"
+         "function picServer(d){++previewRequest;const m=$('lp-s');"
          "$('lp').parentNode.style.display=d.prev==='ready'?'':'none';"
          "if(d.prev==='ready'){const k='s|'+d.prevRev;if(k===shown)return;shown=k;"
          "m.textContent='';$('lp').src='/api/label/preview.bmp'+q()+'&t='+Date.now();return;}"
          "shown='';$('lp').removeAttribute('src');m.classList.toggle('bad',d.prev!=='loading');"
          "m.textContent=d.prev==='loading'?L.loading:(d.prevReason||(d.spool?L.fail:L.noSpool));}"
+         "function preview(k){const request=++previewRequest,i=$('lp'),m=$('lp-s');"
+         "i.removeAttribute('src');m.textContent='';"
+         "if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl='';}"
+         "return fetch('/api/label/preview.bmp'+q()+'&t='+Date.now()).then(async function(r){"
+         "if(!r.ok){const text=await r.text();if(request===previewRequest&&shown===k){m.textContent=text||L.fail;"
+         "if(r.status!==409)shown='';}return;}"
+         "const blob=await r.blob();if(request!==previewRequest||shown!==k)return;"
+         "previewUrl=URL.createObjectURL(blob);i.src=previewUrl;"
+         "}).catch(function(){if(request===previewRequest&&shown===k){m.textContent=L.fail;shown='';}});}"
          // The picture is drawn anew only when something it shows changed.
          "function pic(d){if(srv(d)){picServer(d);return;}"
          "$('lp').parentNode.style.display='';$('lp-s').classList.add('bad');"
          "const k=[d.kind,d.preset,d.fields,d.options,d.idShare,d.text,d.spool?d.spool.id:0,"
          "d.dates,d.media,d.model].join('|');if(k===shown)return;shown=k;"
-         "$('lp-s').textContent='';$('lp').src='/api/label/preview.bmp'+q()+'&t='+Date.now();}"
+         "return preview(k);}"
          // The source list, built anew only when the presets or the choice
          // changed; a preset the loaded roll cannot take is listed, not offered.
          "function srcRow(d){const on=!d.tape&&d.fm!=='absent'&&d.fm!=='unknown';"
@@ -665,13 +675,23 @@ static void scriptFunctions(String& h) {
          "$('lpb').disabled=!d.spool||!d.canPrint;"
          "$('ll').textContent=(d.lastPrint||'')+(d.lastReason?' ('+d.lastReason+')':'');"
          "$('llr').style.display=d.lastPrint?'':'none';"
-         "pic(d);"
-         // The dates come from the server a moment later; a new spool on the
-         // pad shows up on the next look.
-         "const busy=!d.dates||d.fm==='loading'||d.prev==='loading';"
-         "clearTimeout(timer);timer=setTimeout(load,busy?1500:5000);}"
-         "function load(){if(document.hidden)return;"
-         "getJson('/api/label'+q()).then(function(d){if(d&&d.kind===K)paint(d);});}"
+         "pic(d);}"
+         // One request at a time; obsolete responses never replace newer state.
+         "function load(){const request=++stateRequest;clearTimeout(timer);"
+         "if(document.hidden||posting||loading)return;loading=true;"
+         "getJson('/api/label'+q()).then(function(d){"
+         "if(request===stateRequest&&d&&d.kind===K)paint(d);"
+         "}).catch(function(){}).finally(function(){loading=false;"
+         "if(request!==stateRequest){load();return;}"
+         "const busy=S&&(!S.dates||S.fm==='loading'||S.prev==='loading');"
+         "if(!document.hidden&&!posting)timer=setTimeout(load,busy?1500:5000);});}"
+         "function printLabel(){if(posting)return;posting=true;++stateRequest;clearTimeout(timer);"
+         "$('lpb').disabled=true;"
+         "postFlash('/api/label/print'+q(),'','lpb-s',4000).then(function(r){"
+         "if(r.ok){$('ll').textContent=r.text;$('llr').style.display='';"
+         "if(S){S.lastPrint=r.text;S.lastReason='';}}"
+         "}).catch(function(){}).finally(function(){posting=false;"
+         "$('lpb').disabled=!S||!S.spool||!S.canPrint;load();});}"
          "function save(p,f,o){"
          "postFlash('/api/label'+q(),p+','+f+','+o+','+S.idSet,'ls-s',2500).then(load);}");
 }
@@ -684,7 +704,7 @@ static void scriptBindings(String& h) {
          "b.addEventListener('click',function(){if(S)save(+b.dataset.p,S.fields,S.options);});});"
          "document.querySelectorAll('#lkind .btab').forEach(function(b){"
          "b.addEventListener('click',function(){K=+b.dataset.k;"
-         "try{localStorage.setItem('lbkind',String(K));}catch(e){}shown='';srcKey='';load();});});"
+         "try{localStorage.setItem('lbkind',String(K));}catch(e){}++previewRequest;shown='';srcKey='';load();});});"
          "document.querySelectorAll('#lori .btab').forEach(function(b){"
          "b.addEventListener('click',function(){if(S)save(S.preset,S.fields,"
          "(S.options&~PB)|(+b.dataset.o?PB:0));});});"
@@ -712,10 +732,8 @@ static void scriptBindings(String& h) {
          // screen pixels; at any other factor they come out uneven.
          "var f=i.clientWidth*(window.devicePixelRatio||1)/i.naturalWidth;"
          "i.style.imageRendering=f>=1&&Math.abs(f-Math.round(f))<0.05?'pixelated':'auto';});"
-         // The print takes about ten seconds on the scale; the verdict is
-         // fetched after that and shown on the last line.
-         "$('lpb').addEventListener('click',function(){"
-         "postFlash('/api/label/print'+q(),'','lpb-s',4000).then(function(){setTimeout(load,12000);});});"
+         // Poll for the actual verdict instead of guessing how long printing takes.
+         "$('lpb').addEventListener('click',printLabel);"
          "document.addEventListener('visibilitychange',load);"
          "load();"
          "</script>");
@@ -885,6 +903,7 @@ static void routes(WebServer &srv) {
     if (!bleEnabled()) { srv.send(409, "text/plain", T(STR_PRN_ERR_BLE_OFF)); return; }
     if (bleStackStuck()) { srv.send(409, "text/plain", T(STR_PRN_ERR_STUCK)); return; }
     const LabelKind kind = kindOf(srv);
+    printerLabelQueued();
     if (kind == LABEL_KIND_FILAMENT) print_last_filament_label_pending = true;
     else print_last_label_pending = true;
     logSDf("Web: %s label print for spool #%d requested",

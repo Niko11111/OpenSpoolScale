@@ -6,6 +6,7 @@
 
 #include "hardware/sd_logger.h"
 #include "lang.h"
+#include "services/brady.h"
 #include "services/niimbot.h"
 #include "services/phomemo_m_series.h"
 #include "services/prefs_store.h"
@@ -133,11 +134,17 @@ static const LabelPrinterProfile PROFILE_NIIMBOT_D110 = {
   203, LP_PROTO_NIIMBOT, "D110"
 };
 
+// Nominal 38 x 30 mm on continuous B-595; physical feed adds cut allowance.
+static const LabelPrinterProfile PROFILE_BRADY_M511 = {
+  LP_MODEL_BRADY_M511, "BRADY", "M511", 38, 30, 38, 38, 30, 30, BRADY_M511_WIDTH_DOTS, BRADY_M511_WIDTH_DOTS, true, false,
+  300, LP_PROTO_BRADY
+};
+
 const LabelPrinterModel LABEL_PRINTER_MODELS[] = {
   LP_MODEL_M220, LP_MODEL_NIIMBOT_M2, LP_MODEL_M110, LP_MODEL_M110S, LP_MODEL_M100,
   LP_MODEL_NIIMBOT_B, LP_MODEL_NIIMBOT_B1PRO, LP_MODEL_NIIMBOT_D110, LP_MODEL_M120,
   LP_MODEL_M200, LP_MODEL_M221,
-  LP_MODEL_PM241,
+  LP_MODEL_PM241, LP_MODEL_BRADY_M511,
 };
 const int LABEL_PRINTER_MODEL_COUNT = sizeof(LABEL_PRINTER_MODELS) / sizeof(LABEL_PRINTER_MODELS[0]);
 
@@ -170,6 +177,7 @@ static uint16_t s_want_w = 0, s_want_l = 0;
 
 const LabelPrinterProfile& labelPrinterProfile(LabelPrinterModel model) {
   switch (model) {
+    case LP_MODEL_BRADY_M511: return PROFILE_BRADY_M511;
     case LP_MODEL_M220: return PROFILE_M220;
     case LP_MODEL_M110: return PROFILE_M110;
     case LP_MODEL_M110S: return PROFILE_M110S;
@@ -270,11 +278,17 @@ bool labelPrinterSaveConfig(const LabelPrinterConfig& in) {
   if (offsetKey(c.address, key, sizeof(key))) ok = prefsPutInt(key, c.x_offset) && ok;
   // Only a size typed in: a suggested roll has its own card and would push
   // the typed one out of the cards and the print sheet's round.
-  if (!labelMediaChecked(s_want_w, s_want_l) && !labelMediaSuggested(s_want_w, s_want_l)) {
+  const bool brady_size = s_want_w == PROFILE_BRADY_M511.default_width_mm &&
+                          s_want_l == PROFILE_BRADY_M511.default_length_mm;
+  if (c.model != LP_MODEL_BRADY_M511 && !labelMediaChecked(s_want_w, s_want_l) &&
+      (brady_size || !labelMediaSuggested(s_want_w, s_want_l))) {
     ok = prefsPutInt(LP_KEY_CUSTOM_W, s_want_w) && ok;
     ok = prefsPutInt(LP_KEY_CUSTOM_L, s_want_l) && ok;
   }
-  if (ok) { s_config = c; s_loaded = true; }
+  if (ok) {
+    if (c.model != before.model || strcmp(c.address, before.address)) labelPrinterInvalidateStatus();
+    s_config = c; s_loaded = true;
+  }
   else { s_want_w = want_w; s_want_l = want_l; }
   logSDf("Printer: config %s %s '%s' %ux%u mm offset %d (%d) %s",
          labelPrinterProfile(c.model).name, c.address[0] ? c.address : "-", c.name,
@@ -313,6 +327,14 @@ uint16_t labelPrinterDotsForMm(LabelPrinterModel model, uint16_t mm) {
   return (uint32_t(mm) * dpi * 10 + 127) / 254;
 }
 
+uint16_t labelPrinterRasterHeight(LabelPrinterModel model, uint16_t length_mm) {
+  if (model == LP_MODEL_BRADY_M511) {
+    const uint32_t mils = (uint32_t(length_mm) * 10000u + 127u) / 254u;
+    return mils <= UINT16_MAX ? bradyContinuousRows(uint16_t(mils)) : 0;
+  }
+  return labelPrinterDotsForMm(model, length_mm);
+}
+
 uint16_t labelPrinterRasterWidth(LabelPrinterModel model, uint16_t media_width_mm) {
   const LabelPrinterProfile& p = labelPrinterProfile(model);
   if (p.model == LP_MODEL_NONE) return 0;
@@ -325,6 +347,7 @@ uint16_t labelPrinterRasterWidth(LabelPrinterModel model, uint16_t media_width_m
 // The plain conversion, cut to the row: a roll wider than the head prints
 // what the head reaches, so a 50 mm roll on a 48 mm head prints 48 mm of it.
 uint16_t labelPrinterContentWidth(LabelPrinterModel model, uint16_t media_width_mm) {
+  if (model == LP_MODEL_BRADY_M511) return BRADY_M511_WIDTH_DOTS;
   const uint16_t dots = labelPrinterDotsForMm(model, media_width_mm);
   const uint16_t row = labelPrinterRasterWidth(model, media_width_mm);
   return dots > row ? row : dots;
@@ -367,7 +390,7 @@ bool labelPrinterRasterFits(LabelPrinterModel model, const LabelRaster& image,
   return mediaFits(p, media_width_mm, media_length_mm) &&
          image.width == labelPrinterRasterWidth(model, media_width_mm) &&
          nearDots(image.content_width, labelPrinterContentWidth(model, media_width_mm)) &&
-         nearDots(image.height, labelPrinterDotsForMm(model, media_length_mm));
+         nearDots(image.height, labelPrinterRasterHeight(model, media_length_mm));
 }
 
 // What the transport says, in the printer's terms; both drivers share it.
@@ -414,6 +437,78 @@ static LabelPrintResult printNiimbot(const LabelPrinterProfile& p, const LabelPr
   }
 }
 
+static LabelPrinterObservedStatus s_observed{};
+static char s_observed_address[BLE_ADDR_LEN]{};
+
+void labelPrinterInvalidateStatus() {
+  s_observed = {};
+  s_observed_address[0] = 0;
+}
+
+LabelPrinterObservedStatus labelPrinterObservedStatus(const LabelPrinterConfig& c) {
+  if (!bleEnabled()) { labelPrinterInvalidateStatus(); return {LP_BLE_OFF, {}}; }
+  if (c.model != LP_MODEL_BRADY_M511 || strcmp(c.address, s_observed_address)) {
+    labelPrinterInvalidateStatus(); return {};
+  }
+  return s_observed;
+}
+
+static LabelPrintResult bradyResult(BradyResult result, bool media) {
+  if (result == BRADY_OK) return media ? LP_OK : LP_MEDIA_MISMATCH;
+  if (result == BRADY_UNCONFIRMED) return LP_SENT_UNCONFIRMED;
+  if (result == BRADY_TRANSPORT) return LP_BRADY_CONNECT;
+  if (result == BRADY_INVALID_STATUS) return LP_MEDIA_MISMATCH;
+  if (result == BRADY_INVALID_RASTER) return LP_BAD_RASTER;
+  return LP_PRN_ERROR;
+}
+
+void labelPrinterRefreshStatus(const LabelPrinterConfig& c) {
+  s_observed = {};
+  snprintf(s_observed_address, sizeof(s_observed_address), "%s", c.address);
+  if (c.model != LP_MODEL_BRADY_M511 || !labelPrinterConfigured(c)) return;
+  if (!bleEnabled()) { s_observed.result = LP_BLE_OFF; return; }
+  if (!bleStackAvailable()) { s_observed.result = LP_BLE_INIT; return; }
+  if (bleStackStuck()) { s_observed.result = LP_BLE_STUCK; return; }
+  BradySession session{};
+  const BradyResult result = bradyOpen(c.address, {nullptr, false}, session, BRADY_M511);
+  const char* part = bradyPartName(session.status);
+  BradyStatus geometry{};
+  const bool media = result == BRADY_OK && part &&
+      bradyGeometryExperiment(session.status, geometry) && geometry.width == BRADY_M511_WIDTH_DOTS &&
+      !geometry.die_cut && !geometry.height;
+  s_observed.result = bradyResult(result, media);
+  if (media) snprintf(s_observed.part, sizeof(s_observed.part), "%s", part);
+  if (bradyClose(session) != BRADY_OK) {
+    s_observed.result = LP_BLE_STUCK;
+    s_observed.part[0] = 0;
+  }
+}
+
+static LabelPrintResult printBrady(const LabelPrinterConfig& c, const LabelRaster& image,
+                                    BleProgressFn progress) {
+  if (!bleEnabled()) return LP_BLE_OFF;
+  if (!bleStackAvailable()) return LP_BLE_INIT;
+  if (bleStackStuck()) return LP_BLE_STUCK;
+  BradySession session{};
+  if (progress) progress();
+  BradyResult result = bradyOpen(c.address, {nullptr, false}, session, BRADY_M511, progress);
+  BradyStatus geometry{};
+  const bool media = result == BRADY_OK && bradyPartName(session.status) &&
+      bradyGeometryExperiment(session.status, geometry) && geometry.width == BRADY_M511_WIDTH_DOTS &&
+      !geometry.die_cut && !geometry.height;
+  s_observed = {};
+  snprintf(s_observed_address, sizeof(s_observed_address), "%s", c.address);
+  if (media) {
+    snprintf(s_observed.part, sizeof(s_observed.part), "%s", bradyPartName(session.status));
+    result = bradyPrint(session, image, "scale", &geometry);
+  }
+  s_observed.result = bradyResult(result, media);
+  if (bradyClose(session) != BRADY_OK) s_observed.result = LP_BLE_STUCK;
+  if (s_observed.result != LP_OK) s_observed.part[0] = 0;
+  if (progress) progress();
+  return s_observed.result;
+}
+
 LabelPrintResult labelPrinterPrint(const LabelPrinterConfig& c, const LabelRaster& image,
                                    BleProgressFn progress) {
   const LabelPrinterProfile& p = labelPrinterProfile(c.model);
@@ -422,6 +517,7 @@ LabelPrintResult labelPrinterPrint(const LabelPrinterConfig& c, const LabelRaste
   if (image.width > p.max_raster_width) return LP_TOO_WIDE;
   if (!labelPrinterRasterFits(c.model, image, c.media_width_mm, c.media_length_mm))
     return LP_MEDIA_MISMATCH;
+  if (p.protocol == LP_PROTO_BRADY) return printBrady(c, image, progress);
   if (p.protocol == LP_PROTO_NIIMBOT) return printNiimbot(p, c, image, progress);
   if (p.protocol == LP_PROTO_TSPL)
     return fromBle(tsplPrint(c.address, image, c.media_width_mm, c.media_length_mm, progress));
@@ -434,6 +530,7 @@ int labelPrintResultString(LabelPrintResult r) {
     case LP_OK:                 return STR_PRN_OK;
     case LP_NO_PRINTER:         return STR_PRN_ERR_NO_PRINTER;
     case LP_BAD_RASTER:         return STR_PRN_ERR_RASTER;
+    case LP_QR_NO_FIT:          return STR_PRN_ERR_QR_FIT;
     case LP_TOO_WIDE:           return STR_PRN_ERR_TOO_WIDE;
     case LP_MEDIA_MISMATCH:     return STR_PRN_ERR_MEDIA;
     case LP_BLE_OFF:            return STR_PRN_ERR_BLE_OFF;
@@ -442,6 +539,7 @@ int labelPrintResultString(LabelPrintResult r) {
     case LP_BLE_INIT:           return bleStackAvailable() ? STR_BT_INIT_FAILED
                                                            : STR_PRN_ERR_BLE_RESTART;
     case LP_BLE_CONNECT:        return STR_PRN_ERR_CONNECT;
+    case LP_BRADY_CONNECT:      return STR_PRN_ERR_BRADY_CONNECT;
     case LP_BLE_CHARACTERISTIC: return STR_PRN_ERR_NOT_PRINTER;
     case LP_BLE_STUCK:          return STR_PRN_ERR_STUCK;
     case LP_SENT_UNCONFIRMED:   return STR_PRN_UNCONF_MSG;
@@ -470,6 +568,11 @@ LabelMediaSize labelPrinterCustomMedia() {
 // The round: the checked sizes the model takes, then the own one. A size not
 // in it, the own one forgotten, goes on to the first.
 void labelPrinterNextMedia(LabelPrinterConfig& c) {
+  if (c.model == LP_MODEL_BRADY_M511) {
+    c.media_width_mm = PROFILE_BRADY_M511.default_width_mm;
+    c.media_length_mm = PROFILE_BRADY_M511.default_length_mm;
+    return;
+  }
   LabelMediaSize round[LABEL_MEDIA_SIZE_COUNT + 1];
   int n = 0;
   for (int i = 0; i < LABEL_MEDIA_SIZE_COUNT; i++)

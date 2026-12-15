@@ -5015,6 +5015,16 @@ const char* const STRINGS[][3] = {
   { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
     "%d of %d spools shown - missing one? Use Spool-ID",
     "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
+  { "38 mm endlos",               "38 mm continuous",            "38 mm continu" },  // STR_PRN_CONTINUOUS
+  { "38 x 30 mm nominal",         "38 x 30 mm nominal",          "38 x 30 mm nominal" },  // STR_PRN_NOMINAL
+  { "Zuletzt geprüft (getrennt)", "Last checked (disconnected)", "Dernier état (hors ligne)" },  // STR_PRN_OBSERVED
+  { "Medium prüfen",              "Check media",                 "Voir support" },  // STR_PRN_CHECK_MEDIA
+  { "QR-Code passt nicht in diese Anordnung. Standard oder kürzeren Code versuchen.",
+    "QR does not fit this arrangement. Try Standard or a shorter code.",
+    "QR trop grand. Essayez Standard ou un code plus court." },  // STR_PRN_ERR_QR_FIT
+  { "M511 antwortet nicht. Drucker prüfen und per Taste wecken. Danach erneut versuchen.",
+    "M511 does not answer. Check the printer and press its button to wake it, then try again.",
+    "M511 sans réponse. Vérifiez et réveillez-la avec son bouton, puis réessayez." },  // STR_PRN_ERR_BRADY_CONNECT
 };
 
 StringID tagWriteResultString(uint8_t code) {

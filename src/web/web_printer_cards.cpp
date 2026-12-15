@@ -437,8 +437,12 @@ static void stockCard(String& h, const LabelMediaSize& s, const LabelPrinterConf
   h += F("px'></span><span class='mn'>");
   char size[24];
   snprintf(size, sizeof(size), T(STR_PRN_MEDIA_FMT), (unsigned)s.width_mm, (unsigned)s.length_mm);
-  h += size;
+  const bool continuous = c.model == LP_MODEL_BRADY_M511 && s.width_mm == 38 && s.length_mm == 30;
+  h += continuous ? T(STR_PRN_CONTINUOUS) : size;
   h += F("</span>");
+  if (continuous) {
+    h += F("<span class='nb'>"); h += T(STR_PRN_NOMINAL); h += F("</span>");
+  }
   if (kind == STOCK_UNCHECKED) {
     h += F("<span class='nb'>");
     h += T(STR_PRN_MEDIA_UNCHECKED);
