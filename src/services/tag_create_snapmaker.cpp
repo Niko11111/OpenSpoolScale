@@ -25,5 +25,10 @@ bool tagCreateInputFromSnapmaker(TagCreateInput* in) {
   in->net_weight_g = g_tag.spool_weight > 0 ? (int)(g_tag.spool_weight + 0.5f) : 0;
   in->temp_min     = g_tag.temp_min;
   in->temp_max     = g_tag.temp_max;
+  // Each 0 when the tag's value was implausible (snapmaker_tag.cpp); the
+  // diameter then stays the default tagCreateFromSnapmaker() set.
+  if (g_tag.diameter_mm > 0.0f) in->diameter_mm = g_tag.diameter_mm;
+  in->dry_temp_c   = g_tag.dry_temp_c;
+  in->dry_hours    = g_tag.dry_hours;
   return true;
 }

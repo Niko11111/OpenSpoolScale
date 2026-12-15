@@ -1,15 +1,41 @@
 #include "snapmaker_scan.h"
 #include "snapmaker_kdf.h"
+#include "snapmaker_tag.h"
 #include "app/app_state.h"
 #include "hardware/nfc.h"
 #include "hardware/sd_logger.h"
 #include "bambu/bambu_tag.h"
 #include "services/mifare_write.h"
-#include "services/spool_color.h"
 #include "services/tag_read_mode.h"
 #include <Arduino.h>
 #include <cstring>
 #include <stdio.h>
+
+// The last tag read, also partly, for what g_tag has no field for (SKU,
+// maker, bed). Its UID is g_tag's while g_tag still holds this tag.
+static SnapmakerTag s_last;
+static char s_last_uid[24] = "";
+
+// Everything the tag says, for the U1 users who send a log: they have no
+// other way to show what their spool carries. Two lines, each under the
+// 160 characters a line of the flash ring keeps (sd_logger.cpp); in one, a
+// scale without a card lost the date and the "partial read".
+static void logScan(const SnapmakerTag& t, const char* uid_str, SnapmakerScanResult result) {
+  logSDf("NFC: Snapmaker tag %s, %s, #%06lX%02X x%u, %s/%s, SKU %lu%s", uid_str,
+         t.material[0] ? t.material : "-", (unsigned long)t.rgb[0], t.alpha, t.color_count,
+         t.vendor[0] ? t.vendor : "-", t.manufacturer[0] ? t.manufacturer : "-",
+         (unsigned long)t.sku, result == SNAPMAKER_SCAN_OK ? "" : " (partial read)");
+  logSDf("NFC: Snapmaker %s: %u g, %u m, %u.%02u mm, nozzle %u-%u, bed %u C (%u), "
+         "dry %u C %u h, %s, rsa %u", uid_str, t.weight_g, t.length_m, t.diameter_x100 / 100u,
+         t.diameter_x100 % 100u, t.nozzle_min_c, t.nozzle_max_c, t.bed_temp_c, t.bed_type,
+         t.dry_temp_c, t.dry_hours, t.production_date[0] ? t.production_date : "-",
+         t.rsa_key_version);
+}
+
+const SnapmakerTag* snapmakerLastTag(const char* uid_str) {
+  if (!uid_str || !s_last_uid[0] || strcmp(uid_str, s_last_uid) != 0) return nullptr;
+  return &s_last;
+}
 
 SnapmakerScanResult scanSnapmakerTag(uint8_t *uid, uint8_t uid_len) {
   if (uid_len != 4) return SNAPMAKER_SCAN_NO_AUTH;
@@ -44,97 +70,15 @@ SnapmakerScanResult scanSnapmakerTag(uint8_t *uid, uint8_t uid_len) {
   
   SnapmakerScanResult result = (sec1_ok && sec2_ok) ? SNAPMAKER_SCAN_OK : SNAPMAKER_SCAN_PARTIAL;
   
-  // Parse
   memset(&g_tag, 0, sizeof(g_tag));
   memcpy(g_tag.uid, uid, 4);
-  strncpy(g_tag.uid_str, uid_str, sizeof(g_tag.uid_str) - 1);
-  g_tag.uid_str[sizeof(g_tag.uid_str)-1] = '\0';
-  
-  // Sector 0
-  // Block 1 (bytes 16..31): VENDOR (ASCII, NUL-padded)
-  strncpy(g_tag.vendor, (char*)sec0_blocks[1], sizeof(g_tag.vendor) - 1);
-  g_tag.vendor[sizeof(g_tag.vendor)-1] = '\0';
-  
-  // Sector 1
-  if (sec1_ok) {
-    // Block 0
-    uint16_t main_type = sec1_blocks[0][2] | (sec1_blocks[0][3] << 8);
-    uint16_t sub_type = sec1_blocks[0][4] | (sec1_blocks[0][5] << 8);
-    
-    const char* mt_str = "Unknown";
-    switch(main_type) {
-      case 1: mt_str = "PLA"; break;
-      case 2: mt_str = "PETG"; break;
-      case 3: mt_str = "ABS"; break;
-      case 4: mt_str = "TPU"; break;
-      case 5: mt_str = "PVA"; break;
-      case 6: mt_str = "ASA"; break;
-      case 9: mt_str = "PA"; break;
-      case 10: mt_str = "PA-CF"; break;
-      case 11: mt_str = "PA-GF"; break;
-      case 12: mt_str = "PC"; break;
-      case 20: mt_str = "PLA-CF"; break;
-      case 22: mt_str = "PEBA"; break;
-      case 23: mt_str = "TPE"; break;
-    }
-    
-    const char* st_str = "";
-    switch(sub_type) {
-      case 1: st_str = "Basic"; break;
-      case 2: st_str = "Matte"; break;
-      case 3: st_str = "SnapSpeed"; break;
-      case 4: st_str = "Silk"; break;
-      case 5: st_str = "Support"; break;
-      case 6: st_str = "HF"; break;
-      case 7: st_str = "95A"; break;
-      case 8: st_str = "95A HF"; break;
-      case 9: st_str = "90A"; break;
-      case 10: st_str = "85A"; break;
-      case 11: st_str = "Wood"; break;
-      case 12: st_str = "Translucent"; break;
-      case 13: st_str = "Full Spectrum"; break;
-    }
-    
-    if (strlen(st_str) > 0) {
-      snprintf(g_tag.material, sizeof(g_tag.material), "%s %s", mt_str, st_str);
-    } else {
-      strncpy(g_tag.material, mt_str, sizeof(g_tag.material) - 1);
-    }
-    g_tag.material[sizeof(g_tag.material)-1] = '\0';
-    
-    // Block 1
-    snprintf(g_tag.color_hex, sizeof(g_tag.color_hex), "#%02X%02X%02X",
-             sec1_blocks[1][0], sec1_blocks[1][1], sec1_blocks[1][2]);
-    // The swatch is drawn from g_tag.color, not from the hex string. Opaque:
-    // what the fourth byte of this block means is not established.
-    g_tag.color = spoolColorFromRgba(sec1_blocks[1][0], sec1_blocks[1][1],
-                                     sec1_blocks[1][2], 0xFF);
-  }
-  
-  if (sec2_ok) {
-    // Block 0
-    g_tag.spool_weight = sec2_blocks[0][2] | (sec2_blocks[0][3] << 8);
-    
-    // Block 1
-    g_tag.temp_max = sec2_blocks[1][4] | (sec2_blocks[1][5] << 8);
-    g_tag.temp_min = sec2_blocks[1][6] | (sec2_blocks[1][7] << 8);
-    
-    // Block 2
-    memcpy(g_tag.production_date, sec2_blocks[2], 8);
-    g_tag.production_date[8] = '\0';
-  }
-  
-  strncpy(g_tag.tray_uuid, uid_str, sizeof(g_tag.tray_uuid) - 1);
-  g_tag.tray_uuid[sizeof(g_tag.tray_uuid)-1] = '\0';
-
-  // A sector that authenticates with a key derived from Snapmaker's salt is
-  // Snapmaker's, whatever the vendor block says.
-  if (!g_tag.vendor[0]) snprintf(g_tag.vendor, sizeof(g_tag.vendor), "Snapmaker");
-
-  logSDf("NFC: Snapmaker tag %s, %s, colour %s%s", uid_str,
-         g_tag.material[0] ? g_tag.material : "-",
-         g_tag.color_hex[0] ? g_tag.color_hex : "-",
-         result == SNAPMAKER_SCAN_OK ? "" : " (partial read)");
+  snprintf(g_tag.uid_str, sizeof(g_tag.uid_str), "%s", uid_str);
+  snapmakerDecode(&sec0_blocks, sec1_ok ? &sec1_blocks : nullptr, sec2_ok ? &sec2_blocks : nullptr,
+                  &s_last);
+  snprintf(s_last_uid, sizeof(s_last_uid), "%s", uid_str);
+  snapmakerFillTagData(s_last, &g_tag);
+  snprintf(g_tag.tray_uuid, sizeof(g_tag.tray_uuid), "%s", uid_str);
+  logScan(s_last, uid_str, result);
 
   g_tag_ready = true;
   return result;

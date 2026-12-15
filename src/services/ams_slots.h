@@ -1,5 +1,6 @@
 #pragma once
 
+#include <new>
 #include <stdint.h>
 #include <string.h>
 
@@ -279,6 +280,12 @@ struct AmsSlotState {
   // green border on a bay has a reason the user can see.
   char        state[AMS_STATE_MAX];
   int8_t      job_percent;          // AMS_JOB_NA when nothing is printing
+  // The rest of the job, checked by ams_job.h. Started at AMS_JOB_NA rather
+  // than zero: a struct reset with {} by a parser or a fake that never
+  // fills them must not read as "0 min left, layer 0 of 0".
+  int16_t     job_remain_min = AMS_JOB_NA;   // minutes left
+  int16_t     job_layer      = AMS_JOB_NA;   // the layer being printed
+  int16_t     job_layers     = AMS_JOB_NA;   // layers in the job
   int         printer_id;
   uint8_t     unit_count;           // units plus external holders
   bool        valid;                // a fetch filled this, do not draw before
@@ -300,6 +307,25 @@ struct AmsSlotState {
 // from four units to twelve.
 static_assert(sizeof(AmsSlotState) <= AMS_SLOT_STATE_BUDGET_BYTES,
               "AmsSlotState outgrew its budget, check where it is stored");
+
+// Empties a state where it lies. Never `s = AmsSlotState{}`: since the job
+// fields have their own starting values the struct is no longer trivial,
+// and GCC then builds the 9.5 kB value on the caller's stack before copying
+// it. On the loop task that overflowed the stack 30 s after every boot
+// (beta.211 and .212, FilaMan presence check). Placement new initialises
+// the object itself, no temporary.
+static inline void amsSlotStateClear(AmsSlotState& s) {
+  s.~AmsSlotState();
+  new (&s) AmsSlotState();
+}
+
+// What a fetch's log line says, in one number, so each backend logs its AMS
+// answer only when that changes. An open AMS view asks every 30 seconds
+// while a job runs; a line per answer would be 2,900 a day.
+static inline uint32_t amsFetchLogKey(int printer_id, const AmsSlotState& s) {
+  return ((uint32_t)(printer_id & 0xFFFF) << 16) | ((uint32_t)s.unit_count << 8) |
+         ((uint32_t)s.connected << 1) | (uint32_t)s.ams_exists;
+}
 
 // Whether a unit a backend reports still gets a place. AMS and AMS HT units
 // share the AMS_MAX_UNITS places; the external holder has the one place after

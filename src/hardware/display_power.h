@@ -23,3 +23,7 @@ void displayPowerSleepNow();
 // at least ms milliseconds. False while the display is at full brightness,
 // so a scale whose dimming is switched off never counts as idle here.
 bool displayIdleFor(uint32_t ms);
+
+// The backlight is off: nobody can read the screen, so nothing on it needs
+// to be kept current.
+bool displayIsOff();

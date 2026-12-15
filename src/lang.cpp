@@ -5015,6 +5015,24 @@ const char* const STRINGS[][3] = {
   { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
     "%d of %d spools shown - missing one? Use Spool-ID",
     "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
+  { "%d:%02d h",
+    "%d:%02d h",
+    "%dh%02d" },  // STR_AMSV_REMAIN_H
+  { "%d min",
+    "%d min",
+    "%d min" },  // STR_AMSV_REMAIN_MIN
+  { "bis %s",
+    "until %s",
+    "fin %s" },  // STR_AMSV_END_AT
+  { "morgen %s",
+    "tomorrow %s",
+    "demain %s" },  // STR_AMSV_END_TOMORROW
+  { "%02d:%02d",
+    "%02d:%02d",
+    "%02dh%02d" },  // STR_AMSV_CLOCK
+  { "--:--",
+    "--:--",
+    "--:--" },  // STR_AMSV_CLOCK_NONE
 };
 
 StringID tagWriteResultString(uint8_t code) {

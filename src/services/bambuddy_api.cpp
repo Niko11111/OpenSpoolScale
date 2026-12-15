@@ -1,6 +1,7 @@
 #include "bambuddy_api.h"
 #include "services/backend_http.h"
 #include "services/ams_hotend.h"
+#include "services/ams_job.h"
 #include "services/bambu_status.h"
 
 #include <Arduino.h>
@@ -1320,11 +1321,21 @@ void bambuStatusFilter(JsonDocument& filter) {
   fx["1"] = true;
   filter["active_extruder"] = true;
 
-  // The printer's own state word and job percentage. BamBuddy names these
-  // state and progress and is not asked for them here; an AMS source passes
-  // the printer's keys through.
+  // The printer's state word and job percentage, under both spellings: an
+  // AMS source passes the printer's own keys through, BamBuddy names them
+  // state and progress. Asked for gcode_state alone, the view showed neither
+  // on BamBuddy from b188871 on.
   filter["gcode_state"] = true;
   filter["mc_percent"]  = true;
+  filter["state"]       = true;
+  filter["progress"]    = true;
+  // Minutes left and the layers, same two spellings (ams_job.h). layer_num
+  // is the printer's key and BamBuddy keeps it.
+  filter["mc_remaining_time"] = true;
+  filter["remaining_time"]    = true;
+  filter["layer_num"]         = true;
+  filter["total_layer_num"]   = true;
+  filter["total_layers"]      = true;
 
   // vt_tray is an AMSTray array of its own at the top level, not a child of
   // ams, so the same field set has to be named a second time.
@@ -1384,9 +1395,33 @@ static void readHotends(JsonObjectConst doc, AmsSlotState& out) {
   amsApplyHotends(out, feed, count, active);
 }
 
+// A printer-level value under the printer's own key, as an AMS source passes
+// it through, else under BamBuddy's name for it. Null when neither is there.
+static JsonVariantConst statusField(JsonObjectConst doc, const char* bambu_key,
+                                    const char* bambuddy_key) {
+  JsonVariantConst v = doc[bambu_key];
+  return v.isNull() ? doc[bambuddy_key] : v;
+}
+
+// The state word and the running job. The numbers are stored as reported,
+// checked for sense only; whether they are shown is amsJobShown()'s call,
+// since none of the servers clears them when a job ends.
+static void readJob(JsonObjectConst doc, AmsSlotState& out) {
+  strncpy(out.state, statusField(doc, "gcode_state", "state") | "", sizeof(out.state) - 1);
+  // Left at the zero the struct starts with, the view reads the percentage as
+  // "printing 0 %" on every idle printer. BamBuddy sends progress as a float.
+  out.job_percent = AMS_JOB_NA;
+  const long pct = jsonLongOr(statusField(doc, "mc_percent", "progress"), AMS_JOB_NA);
+  if (pct >= 0 && pct <= 100) out.job_percent = (int8_t)pct;
+  out.job_remain_min = amsJobMinutes(
+      jsonLongOr(statusField(doc, "mc_remaining_time", "remaining_time"), AMS_JOB_NA));
+  amsJobSetLayers(out, jsonLongOr(doc["layer_num"], AMS_JOB_NA),
+                  jsonLongOr(statusField(doc, "total_layer_num", "total_layers"), AMS_JOB_NA));
+}
+
 void bambuStatusToAmsState(JsonObjectConst doc, int printer_id, AmsSlotState& out,
                            const char* who) {
-  out = AmsSlotState{};
+  amsSlotStateClear(out);
   out.printer_id = printer_id;
   strncpy(out.printer, doc["name"] | "", sizeof(out.printer) - 1);
   // Same distinction as on the FilaMan side, so both branches mean the same
@@ -1395,16 +1430,7 @@ void bambuStatusToAmsState(JsonObjectConst doc, int printer_id, AmsSlotState& ou
   out.conn_known = !conn.isNull();
   out.connected  = conn | false;
   out.ams_exists = doc["ams_exists"] | false;
-  // BamBuddy's status payload carries no job progress; an AMS source sends the
-  // printer's mc_percent. Left at the zero the struct starts with, the view
-  // reads it as "printing 0 %" on every idle printer.
-  out.job_percent = AMS_JOB_NA;
-  strncpy(out.state, doc["gcode_state"] | "", sizeof(out.state) - 1);
-  JsonVariantConst pct = doc["mc_percent"];
-  if (!pct.isNull()) {
-    const int p = pct.as<int>();
-    if (p >= 0 && p <= 100) out.job_percent = (int8_t)p;
-  }
+  readJob(doc, out);
 
   // 255 is Bambu's "nothing loaded", and so is a missing field.
   const int tray_now = doc["tray_now"] | 255;
@@ -1503,7 +1529,7 @@ void bambuStatusToAmsState(JsonObjectConst doc, int printer_id, AmsSlotState& ou
 
 int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
                   AmsSlotState& out, uint32_t timeout_ms) {
-  out = AmsSlotState{};
+  amsSlotStateClear(out);
   if (!hasBaseUrl(base_url) || printer_id <= 0) return -1;
 
   char url[192];
@@ -1519,8 +1545,12 @@ int bbGetAmsState(const char* base_url, const char* api_key, int printer_id,
   if (code != 200) return code;
 
   bambuStatusToAmsState(doc.as<JsonObjectConst>(), printer_id, out, "BamBuddy");
-  logSDf("BamBuddy: AMS of printer %d, %d unit(s), connected=%d ams_exists=%d",
-         printer_id, (int)out.unit_count, (int)out.connected, (int)out.ams_exists);
+  static uint32_t logged = UINT32_MAX;
+  if (amsFetchLogKey(printer_id, out) != logged) {
+    logged = amsFetchLogKey(printer_id, out);
+    logSDf("BamBuddy: AMS of printer %d, %d unit(s), connected=%d ams_exists=%d",
+           printer_id, (int)out.unit_count, (int)out.connected, (int)out.ams_exists);
+  }
   return 200;
 }
 

@@ -8,14 +8,18 @@
 #include "app_config.h"
 #include "app/app_state.h"
 #include "app/deferred_actions.h"
+#include "services/ams_job.h"
+#include "hardware/display_power.h"
 #include "hardware/psram_new.h"
 #include "hardware/sd_logger.h"
+#include "services/ams_refresh.h"
 #include "services/ams_weights.h"
 #include "services/backend_api.h"
 #include "services/http_progress.h"
 #include "services/server_reach.h"
 #include "services/prefs_store.h"
 #include "ui/ams_detail_popup.h"
+#include "ui/ams_job_row.h"
 #include "ui/ams_mark.h"
 #include "ui/loading_overlay.h"
 #include "ui/navigation.h"
@@ -97,6 +101,12 @@
 // What the row offers a line of text: from the left margin to the scrollbar's
 // margin on the right.
 #define AMSV_STATUS_W     (480 - AMSV_MARGIN - AMSV_MARGIN_R)
+// A quiet refresh gives up sooner than a fetch by hand (8 s): it holds the
+// loop, and nobody is waiting for it.
+#define AMSV_REFRESH_TIMEOUT_MS 4000
+// Quiet failures in a row before the status line admits the page is old:
+// one lost answer is a blip, two is a minute without news of a running job.
+#define AMSV_REFRESH_FAILS_SHOWN 2
 // How the page is pumped before a blocking fetch, so the loading line is
 // drawn and a tap on back is seen: passes and the pause between them.
 #define AMSV_PUMP_PASSES  5
@@ -158,6 +168,21 @@ static int          s_tile_w = AMSV_TILE_W;
 struct AmsFeedMark { bool set; int x; int top; };
 static AmsFeedMark  s_feed;
 static bool         s_printing = false;
+
+// The right hand label of each unit header, by unit index, so a refresh that
+// changed only the climate rewrites the text instead of the whole grid.
+// Null where a unit had nothing to say; freed with the body.
+static lv_obj_t*    s_unit_right[AMS_UNITS_TOTAL];
+
+// The quiet refresh (quietRefreshTick()): the last fetch, by hand or quiet,
+// failures in a row for the backoff, and the fresh answer, in PSRAM and kept
+// like s_state, so the shown one stays intact until the two are compared.
+static unsigned long s_fetched_ms    = 0;
+// The grid ran out of pool and says so in the status row (layoutGrid()); a
+// refresh that redraws only the status row must not paper over that.
+static bool          s_grid_cut      = false;
+static uint8_t       s_refresh_fails = 0;
+static AmsSlotState* s_fresh         = nullptr;
 
 static bool s_build_pending = false;
 static bool s_fetch_pending = false;
@@ -266,6 +291,8 @@ static void closeAmsView() {
   s_printer_lbl  = nullptr;
   s_cancel_fill  = nullptr;
   s_cancel_fill_w = -1;
+  amsJobRowForget();
+  memset(s_unit_right, 0, sizeof(s_unit_right));
 }
 
 void hideAmsViewOverlays() {
@@ -314,15 +341,26 @@ void destroyAmsView() {
 // grid up and down by eight pixels every time.
 static int rowDrop() { return (s_printers.count > 1) ? AMSV_CHIP_AIR : 0; }
 
+// The job row sits under the status row, overlapping its lower air, and
+// pushes the grid down by its own height while a job runs (ams_job_row.h).
+#define AMSV_JOB_ROW_OVERLAP 4
+
+static AmsJobRowArea jobRowArea() {
+  return { AMSV_MARGIN, 480 - AMSV_MARGIN_R,
+           s_row_top + AMSV_STATUS_ROW_H + rowDrop() - AMSV_JOB_ROW_OVERLAP };
+}
+
 static void applyRowDrop() {
   const int drop   = rowDrop();
+  const int below  = drop + amsJobRowHeight();
   const int chip_y = s_row_top + (AMSV_STATUS_ROW_H - AMSV_CHIP_H) / 2 + drop;
   const lv_coord_t lh = lv_font_get_line_height(UI_FONT_BODY);
   if (s_printer_btn) lv_obj_set_y(s_printer_btn, chip_y);
   if (s_status)      lv_obj_set_y(s_status, chip_y + (AMSV_CHIP_H - lh) / 2);
+  amsJobRowPlace(jobRowArea());
   if (s_body) {
-    lv_obj_set_y(s_body, s_body_top + drop);
-    lv_obj_set_height(s_body, s_body_h - drop);
+    lv_obj_set_y(s_body, s_body_top + below);
+    lv_obj_set_height(s_body, s_body_h - below);
   }
 }
 
@@ -335,10 +373,14 @@ static void statusRowPlain() {
   }
 }
 
-static void setStatus(const char* text) {
+// A message in the status row. The job row goes with it, except while a
+// reload is loading: the grid would jump up and back down for the moment the
+// fetch takes.
+static void setStatus(const char* text, bool keep_job = false) {
   if (!s_status) return;
+  if (!keep_job) amsJobRowHide();
   statusRowPlain();
-  char buf[64];
+  char buf[128];
   strncpy(buf, text ? text : "", sizeof(buf) - 1);
   buf[sizeof(buf) - 1] = '\0';
   lv_label_set_text(s_status, buf);
@@ -347,6 +389,7 @@ static void setStatus(const char* text) {
 
 static void setStatusFmt(int str_id, int value) {
   if (!s_status) return;
+  amsJobRowHide();
   statusRowPlain();
   char fmt[48], buf[64];
   copyT(fmt, sizeof(fmt), str_id);
@@ -596,10 +639,60 @@ static lv_obj_t* buildTile(lv_obj_t* parent, const AmsSlotUnit& unit,
   return tile;
 }
 
+// The right hand side of a unit's header: how the unit feels, and while a
+// cycle runs what it is doing as well. Drying leads and the climate follows
+// it rather than being replaced - a heated unit is exactly when its own
+// temperature is worth reading. Returns whether a cycle runs here, which
+// colours the line. Its own function so the quiet refresh can rewrite the
+// line in place (updateUnitHeaders()).
+static bool unitHeaderRight(const AmsSlotUnit& unit, char* line, size_t n) {
+  char right[40] = "";
+  if (unit.humidity != AMS_HUMIDITY_NA) {
+    char fmt[16];
+    copyT(fmt, sizeof(fmt), unit.humidity_is_level ? STR_AMSV_HUM_LEVEL : STR_AMSV_HUM_PCT);
+    snprintf(right, sizeof(right), fmt, (int)unit.humidity);
+  }
+  if (unit.temp_c10 != AMS_TEMP_NA) {
+    char tmp[16];
+    snprintf(tmp, sizeof(tmp), "%s%d.%d °C", right[0] ? "   " : "",
+             unit.temp_c10 / 10, abs(unit.temp_c10 % 10));
+    strncat(right, tmp, sizeof(right) - strlen(right) - 1);
+  }
+
+  // An AMS 3H dries in its chamber only, and says so inside the chamber's
+  // frame (ams_rack.cpp); up here it would read as the whole unit drying.
+  const bool dry_here = unit.drying && !unit.dryer_mask;
+  if (!dry_here) {
+    snprintf(line, n, "%s", right);
+    return false;
+  }
+  // Only the figures the printer really reported. An AMS HT sends the
+  // minutes left and no target temperature at all, and printing it anyway
+  // put the sentinel on the screen as "Trocknet -1 °C, 674 min".
+  char dfmt[40], dbuf[48];
+  const bool with_time = (unit.dry_minutes > 0);
+  const bool with_temp = (unit.dry_target_c > 0);
+  if (with_temp && with_time) {
+    copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_TIME);
+    snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_target_c, (int)unit.dry_minutes);
+  } else if (with_temp) {
+    copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_TEMP);
+    snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_target_c);
+  } else if (with_time) {
+    copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_MIN);
+    snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_minutes);
+  } else {
+    copyT(dbuf, sizeof(dbuf), STR_AMSV_DRYING);
+  }
+  snprintf(line, n, "%s%s%s", dbuf, right[0] ? "   " : "", right);
+  return true;
+}
+
 // The line above a unit's bays: what it is called on the left, how it feels
-// on the right.
-static void buildUnitHeader(lv_obj_t* parent, const AmsSlotUnit& unit,
-                            int index, int y) {
+// on the right. Returns the right hand label, nullptr when there was nothing
+// to put on it.
+static lv_obj_t* buildUnitHeader(lv_obj_t* parent, const AmsSlotUnit& unit,
+                                 int index, int y) {
   char title[32];
   if (unit.label[0]) {
     strncpy(title, unit.label, sizeof(title) - 1);
@@ -617,67 +710,24 @@ static void buildUnitHeader(lv_obj_t* parent, const AmsSlotUnit& unit,
   }
 
   lv_obj_t* l = lv_label_create(parent);
-  if (!l) return;
+  if (!l) return nullptr;
   lv_label_set_text(l, title);
   lv_obj_set_style_text_color(l, lv_color_hex(AMSV_COL_MUTED), 0);
   lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_12, 0);
   lv_obj_set_pos(l, AMSV_MARGIN, y);
 
-  // The right hand side: how the unit feels, and while a cycle runs what it
-  // is doing as well. Drying leads and the climate follows it rather than
-  // being replaced - a heated unit is exactly when its own temperature is
-  // worth reading.
-  char right[40] = "";
-  if (unit.humidity != AMS_HUMIDITY_NA) {
-    char fmt[16];
-    copyT(fmt, sizeof(fmt), unit.humidity_is_level ? STR_AMSV_HUM_LEVEL : STR_AMSV_HUM_PCT);
-    snprintf(right, sizeof(right), fmt, (int)unit.humidity);
-  }
-  if (unit.temp_c10 != AMS_TEMP_NA) {
-    char tmp[16];
-    snprintf(tmp, sizeof(tmp), "%s%d.%d °C", right[0] ? "   " : "",
-             unit.temp_c10 / 10, abs(unit.temp_c10 % 10));
-    strncat(right, tmp, sizeof(right) - strlen(right) - 1);
-  }
-
-  // An AMS 3H dries in its chamber only, and says so inside the chamber's
-  // frame (ams_rack.cpp); up here it would read as the whole unit drying.
-  const bool dry_here = unit.drying && !unit.dryer_mask;
-  char line[96] = "";
-  if (dry_here) {
-    // Only the figures the printer really reported. An AMS HT sends the
-    // minutes left and no target temperature at all, and printing it anyway
-    // put the sentinel on the screen as "Trocknet -1 °C, 674 min".
-    char dfmt[40], dbuf[48];
-    const bool with_time = (unit.dry_minutes > 0);
-    const bool with_temp = (unit.dry_target_c > 0);
-    if (with_temp && with_time) {
-      copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_TIME);
-      snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_target_c,
-               (int)unit.dry_minutes);
-    } else if (with_temp) {
-      copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_TEMP);
-      snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_target_c);
-    } else if (with_time) {
-      copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_MIN);
-      snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_minutes);
-    } else {
-      copyT(dbuf, sizeof(dbuf), STR_AMSV_DRYING);
-    }
-    snprintf(line, sizeof(line), "%s%s%s", dbuf, right[0] ? "   " : "", right);
-  } else {
-    snprintf(line, sizeof(line), "%s", right);
-  }
-
-  if (!line[0]) return;
+  char line[96];
+  const bool dry_here = unitHeaderRight(unit, line, sizeof(line));
+  if (!line[0]) return nullptr;
 
   lv_obj_t* r = lv_label_create(parent);
-  if (!r) return;
+  if (!r) return nullptr;
   lv_label_set_text(r, line);
   lv_obj_set_style_text_color(r,
     lv_color_hex(dry_here ? AMSV_COL_WARM : AMSV_COL_MUTED), 0);
   lv_obj_set_style_text_font(r, &lv_font_montserrat_ext_12, 0);
   lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -AMSV_MARGIN_R, y);
+  return r;
 }
 
 static bool bayShown(const AmsSlotUnit& unit, const AmsSlotTray& tray) {
@@ -717,7 +767,7 @@ static int layoutUnitBays(const AmsSlotUnit& unit, int y, int& tiles) {
   return AMSV_UNIT_HDR_H + rows * AMSV_TILE_H + (rows - 1) * AMSV_TILE_GAP;
 }
 
-static bool printerIsPrinting(const char* st);   // behind printerActivity()
+static bool printerIsPrinting(const char* st);   // defined behind the grid
 
 // The stroke from the printed bay down to bottom. A regular unit has room
 // only below its last row; in an AMS 3H a back bay sits over the gap between
@@ -773,24 +823,29 @@ static void layoutGrid(const AmsSlotState& st) {
   int tiles = 0;
   int y = 0;
   s_printing = printerIsPrinting(st.state);
+  s_grid_cut = false;
+  memset(s_unit_right, 0, sizeof(s_unit_right));
 
   for (uint8_t u = 0; u < st.unit_count; u++) {
     const AmsSlotUnit& unit = st.unit[u];
     if (!unitHasShownBay(unit)) continue;
-    buildUnitHeader(s_body, unit, u, y);
+    s_unit_right[u] = buildUnitHeader(s_body, unit, u, y);
     s_feed.set = false;
     const int used = layoutUnitBays(unit, y, tiles);
     if (used < 0) {
       // Out of pool. Says so instead of leaving a short grid that looks
       // like the printer reported fewer bays than it has.
       setStatus(T(STR_AMSV_ERR_FULL));
+      s_grid_cut = true;
       logSDf("AMSVIEW: pool exhausted after %d tiles", tiles);
       logLvMem("amsview/post", tiles);
       return;
     }
-    if (drawFeed(unit, y + used, y + used + AMSV_UNIT_FOOT + AMSV_FEED_EXTRA - 1)) {
-      y += AMSV_FEED_EXTRA;
-    }
+    // While printing every unit keeps the stroke's room, drawn or not: on an
+    // H2D the bay in use moves between units, and the units below would
+    // otherwise jump by eight pixels with every refresh that moves it.
+    const bool fed = drawFeed(unit, y + used, y + used + AMSV_UNIT_FOOT + AMSV_FEED_EXTRA - 1);
+    if (fed || s_printing) y += AMSV_FEED_EXTRA;
     y += used + AMSV_UNIT_FOOT;
   }
   logLvMem("amsview/post", tiles);
@@ -1109,37 +1164,94 @@ static void buildScreen() {
   }
 }
 
-// What the printer's state word means, across the spellings the drivers
-// use. Bambu's gcode_state is RUNNING, PAUSE, FINISH, FAILED, IDLE, PREPARE
-// and SLICING; a driver that normalises writes the participle instead.
-// Matched without case, and anything else is PRINTER_OTHER, which the
-// status line prints as it came.
-enum PrinterActivity {
-  PRINTER_OTHER, PRINTER_PRINTING, PRINTER_PAUSED, PRINTER_FINISHED,
-  PRINTER_FAILED, PRINTER_IDLE, PRINTER_PREPARING
-};
-
-static PrinterActivity printerActivity(const char* st) {
-  if (!st || !st[0]) return PRINTER_OTHER;
-  static const struct { const char* word; PrinterActivity act; } WORDS[] = {
-    { "RUNNING",   PRINTER_PRINTING  }, { "PRINTING",  PRINTER_PRINTING  },
-    { "PAUSE",     PRINTER_PAUSED    }, { "PAUSED",    PRINTER_PAUSED    },
-    { "FINISH",    PRINTER_FINISHED  }, { "FINISHED",  PRINTER_FINISHED  },
-    { "COMPLETED", PRINTER_FINISHED  },
-    { "FAILED",    PRINTER_FAILED    }, { "FAILURE",   PRINTER_FAILED    },
-    { "ERROR",     PRINTER_FAILED    },
-    { "IDLE",      PRINTER_IDLE      }, { "READY",     PRINTER_IDLE      },
-    { "PREPARE",   PRINTER_PREPARING }, { "PREPARING", PRINTER_PREPARING },
-    { "SLICING",   PRINTER_PREPARING },
-  };
-  for (const auto& w : WORDS) {
-    if (strcasecmp(st, w.word) == 0) return w.act;
-  }
-  return PRINTER_OTHER;
-}
-
 static bool printerIsPrinting(const char* st) {
   return printerActivity(st) == PRINTER_PRINTING;
+}
+
+// What the printer is doing, without its name: offline, a job, a state, or
+// nothing at all.
+static void statusWhat(char* what, size_t n) {
+  what[0] = '\0';
+  const PrinterActivity act = printerActivity(s_state->state);
+  if (!s_state->connected) {
+    // An offline printer still has a last known state worth showing, so
+    // this is a note next to the grid rather than a refusal to draw it.
+    // A backend that never said either way gets its own wording: blaming
+    // the printer for a driver that has not reported sends the user to
+    // the wrong machine.
+    copyT(what, n, s_state->conn_known ? STR_AMSV_OFFLINE : STR_AMSV_UNKNOWN);
+  } else if (s_state->job_percent >= 0 && amsJobRuns(act)) {
+    // The percentage only while it means something. Bambu reports the
+    // finished job and its 100 % until the next print starts, and FilaMan
+    // passes that through, so a printer that finished two days ago read
+    // "printing 100%" the whole time.
+    char fmt[24];
+    copyT(fmt, sizeof(fmt), act == PRINTER_PAUSED ? STR_AMSV_JOB_PAUSED : STR_AMSV_JOB);
+    snprintf(what, n, fmt, (int)s_state->job_percent);
+  } else if (act == PRINTER_FINISHED) {
+    copyT(what, n, STR_AMSV_STATE_FINISH);
+  } else if (act == PRINTER_FAILED) {
+    copyT(what, n, STR_AMSV_STATE_FAILED);
+  } else if (act == PRINTER_IDLE) {
+    copyT(what, n, STR_AMSV_STATE_IDLE);
+  } else if (act == PRINTER_PREPARING) {
+    copyT(what, n, STR_AMSV_STATE_PREPARE);
+  } else if (s_state->state[0]) {
+    // A state this list does not know is shown as the server wrote it,
+    // rather than hidden.
+    snprintf(what, n, "%s", s_state->state);
+  }
+  // The time left and the end time of a running job (ams_job_row.h).
+  amsJobAppendTimes(what, n, *s_state);
+}
+
+// With two or more printers the name is the switch, and looks like one: the
+// same chip as "reload", holding "2/3  P1S" so it also says where in the list
+// the next tap goes. The status stands beside it in plain text.
+static void drawPrinterChip(const char* what) {
+  char fmt[12], n[12], name[48];
+  copyT(fmt, sizeof(fmt), STR_AMSV_PRN_OF);
+  snprintf(n, sizeof(n), fmt, (int)s_printer_idx + 1, (int)s_printers.count);
+  snprintf(name, sizeof(name), "%s  %s", n, s_state->printer);
+  lv_label_set_text(s_printer_lbl, name);
+  // Sized to the name. A name of the user's choosing can be long; the chip
+  // stops where the status would have no room left, and the label inside
+  // cuts with dots.
+  lv_coord_t w = lv_txt_get_width(name, (uint32_t)strlen(name), UI_FONT_BODY,
+                                  0, LV_TEXT_FLAG_NONE) + 2 * AMSV_CHIP_PAD_X;
+  const lv_coord_t w_max = AMSV_STATUS_W - AMSV_CHIP_GAP - AMSV_STATUS_MIN_W;
+  if (w > w_max) w = w_max;
+  lv_obj_set_width(s_printer_btn, w);
+  lv_obj_set_size(s_printer_lbl, w - 2 * AMSV_CHIP_PAD_X + AMSV_CHIP_TXT_SLACK,
+                  lv_font_get_line_height(UI_FONT_BODY));
+  lv_obj_clear_flag(s_printer_btn, LV_OBJ_FLAG_HIDDEN);
+
+  const int x = AMSV_MARGIN + w + AMSV_CHIP_GAP;
+  lv_obj_set_x(s_status, x);
+  lv_obj_set_width(s_status, 480 - AMSV_MARGIN_R - x);
+  lv_label_set_text(s_status, what);
+  lv_obj_clear_flag(s_status, LV_OBJ_FLAG_HIDDEN);
+}
+
+// The status line carries the printer and what it is doing, the job row
+// below it the layers. The line is the only place the printer is named, and
+// with several of them configured that is the difference between a board and
+// somebody else's board. On one printer there is nothing to step through, so
+// the line is text only - a chip that does nothing would be a promise the
+// page cannot keep.
+static void drawStatusRow() {
+  char what[96];
+  statusWhat(what, sizeof(what));
+  amsJobRowUpdate(s_scr, *s_state, jobRowArea());
+  if (s_printers.count > 1 && s_printer_btn && s_printer_lbl && s_status) {
+    applyRowDrop();
+    drawPrinterChip(what);
+    return;
+  }
+  char line[128];
+  if (what[0]) snprintf(line, sizeof(line), "%s - %s", s_state->printer, what);
+  else         snprintf(line, sizeof(line), "%s", s_state->printer);
+  setStatus(line, true);
 }
 
 static bool startWeights();   // defined behind applyWeights()
@@ -1152,7 +1264,10 @@ static void fetchAndDraw() {
   // page as it was is void whatever way the printer was chosen.
   s_weights_owed = false;
   if (!s_scr) return;
-  setStatus(T(STR_AMSV_LOADING));
+  // The quiet refresh counts from here: a reload by hand is a fresh answer.
+  s_fetched_ms    = millis();
+  s_refresh_fails = 0;
+  setStatus(T(STR_AMSV_LOADING), true);
 
   for (int i = 0; i < AMSV_PUMP_PASSES; i++) {
     lv_timer_handler();
@@ -1198,88 +1313,14 @@ static void fetchAndDraw() {
   // Redraw from scratch: a reload after a spool moved has to lose the old
   // tiles, and clean() is the only way that also frees them.
   if (s_body) lv_obj_clean(s_body);
+  memset(s_unit_right, 0, sizeof(s_unit_right));   // freed with the tiles
 
   if (s_state->unit_count == 0) {
     setStatus(T(STR_AMSV_NO_AMS));
     return;
   }
 
-  // The status line carries the printer and what it is doing. It is the only
-  // place the printer is named, and with several of them configured that is
-  // the difference between a board and somebody else's board.
-  {
-    // What the printer is doing, without its name: offline, a job, a state,
-    // or nothing at all.
-    char what[48] = "";
-    const PrinterActivity act = printerActivity(s_state->state);
-    if (!s_state->connected) {
-      // An offline printer still has a last known state worth showing, so
-      // this is a note next to the grid rather than a refusal to draw it.
-      // A backend that never said either way gets its own wording: blaming
-      // the printer for a driver that has not reported sends the user to
-      // the wrong machine.
-      copyT(what, sizeof(what), s_state->conn_known ? STR_AMSV_OFFLINE : STR_AMSV_UNKNOWN);
-    } else if (s_state->job_percent >= 0 &&
-               (act == PRINTER_PRINTING || act == PRINTER_PAUSED)) {
-      // The percentage only while it means something. Bambu reports the
-      // finished job and its 100 % until the next print starts, and FilaMan
-      // passes that through, so a printer that finished two days ago read
-      // "printing 100%" the whole time.
-      char fmt[24];
-      copyT(fmt, sizeof(fmt), act == PRINTER_PAUSED ? STR_AMSV_JOB_PAUSED : STR_AMSV_JOB);
-      snprintf(what, sizeof(what), fmt, (int)s_state->job_percent);
-    } else if (act == PRINTER_FINISHED) {
-      copyT(what, sizeof(what), STR_AMSV_STATE_FINISH);
-    } else if (act == PRINTER_FAILED) {
-      copyT(what, sizeof(what), STR_AMSV_STATE_FAILED);
-    } else if (act == PRINTER_IDLE) {
-      copyT(what, sizeof(what), STR_AMSV_STATE_IDLE);
-    } else if (act == PRINTER_PREPARING) {
-      copyT(what, sizeof(what), STR_AMSV_STATE_PREPARE);
-    } else if (s_state->state[0]) {
-      // A state this list does not know is shown as the server wrote it,
-      // rather than hidden.
-      snprintf(what, sizeof(what), "%s", s_state->state);
-    }
-
-    // With two or more printers the name is the switch, and looks like one:
-    // the same chip as "reload", holding "2/3  P1S" so it also says where in
-    // the list the next tap goes. The status stands beside it in plain text.
-    // On one printer there is nothing to step through, so the line is text
-    // only - a chip that does nothing would be a promise the page cannot keep.
-    const bool switchable = (s_printers.count > 1);
-    if (switchable && s_printer_btn && s_printer_lbl && s_status) {
-      applyRowDrop();
-      char fmt[12], n[12], name[48];
-      copyT(fmt, sizeof(fmt), STR_AMSV_PRN_OF);
-      snprintf(n, sizeof(n), fmt, (int)s_printer_idx + 1, (int)s_printers.count);
-      snprintf(name, sizeof(name), "%s  %s", n, s_state->printer);
-      lv_label_set_text(s_printer_lbl, name);
-      // Sized to the name. A name of the user's choosing can be long; the chip
-      // stops where the status would have no room left, and the label inside
-      // cuts with dots.
-      lv_coord_t w = lv_txt_get_width(name, (uint32_t)strlen(name), UI_FONT_BODY,
-                                      0, LV_TEXT_FLAG_NONE) + 2 * AMSV_CHIP_PAD_X;
-      const lv_coord_t w_max = AMSV_STATUS_W - AMSV_CHIP_GAP - AMSV_STATUS_MIN_W;
-      if (w > w_max) w = w_max;
-      lv_obj_set_width(s_printer_btn, w);
-      lv_obj_set_size(s_printer_lbl, w - 2 * AMSV_CHIP_PAD_X + AMSV_CHIP_TXT_SLACK,
-                      lv_font_get_line_height(UI_FONT_BODY));
-      lv_obj_clear_flag(s_printer_btn, LV_OBJ_FLAG_HIDDEN);
-
-      const int x = AMSV_MARGIN + w + AMSV_CHIP_GAP;
-      lv_obj_set_x(s_status, x);
-      lv_obj_set_width(s_status, 480 - AMSV_MARGIN_R - x);
-      lv_label_set_text(s_status, what);
-      lv_obj_clear_flag(s_status, LV_OBJ_FLAG_HIDDEN);
-    } else {
-      char line[80];
-      if (what[0]) snprintf(line, sizeof(line), "%s - %s", s_state->printer, what);
-      else         snprintf(line, sizeof(line), "%s", s_state->printer);
-      setStatus(line);
-    }
-  }
-
+  drawStatusRow();
   layoutGrid(*s_state);
 
   // The grams the grid could not show. BamBuddy's answer carries the
@@ -1504,6 +1545,113 @@ static void openDetail(int ams_id, int tray_id) {
   showAmsDetailPopup(det);
 }
 
+// ---- the quiet refresh ----------------------------------------------------
+//
+// An open page asks the printer again on its own (ams_refresh.h): every 30
+// seconds while a job runs, every five minutes otherwise. Quietly: no
+// "Loading", no popup or tone when it fails - the page keeps what it shows
+// and the next try waits longer. Still on the loop task and blocking for the
+// request (a 6 to 7 kB answer, about 35 ms from a Mac on the same LAN), so
+// only when nobody has touched the screen for a few seconds, only on a plain
+// look at the bays, and not while the detail card stands over it.
+
+// The climate line of every unit, rewritten in place. False when a unit
+// gained or lost the line, which only the grid can lay out.
+static bool updateUnitHeaders(const AmsSlotState& st) {
+  for (uint8_t u = 0; u < st.unit_count && u < AMS_UNITS_TOTAL; u++) {
+    if (!unitHasShownBay(st.unit[u])) continue;
+    char line[96];
+    const bool dry_here = unitHeaderRight(st.unit[u], line, sizeof(line));
+    lv_obj_t* r = s_unit_right[u];
+    if (!r != !line[0]) return false;
+    if (!r) continue;
+    lv_label_set_text(r, line);
+    lv_obj_set_style_text_color(r, lv_color_hex(dry_here ? AMSV_COL_WARM : AMSV_COL_MUTED), 0);
+  }
+  return true;
+}
+
+// Whether the page shows a grid a quiet refresh can update. Otherwise it
+// shows a message - a failed reload, no printer, no AMS - and the refresh
+// becomes a full fetch by hand, "Loading" included, so the page recovers
+// without a tap once the server answers again.
+static bool pageShowsGrid() {
+  return s_state->valid && s_state->unit_count > 0 && s_printer_id > 0 &&
+         s_state->printer_id == s_printer_id;
+}
+
+static bool refreshMayRun() {
+  if (!s_scr || !s_body || !s_state || s_mode != AMS_VIEW_BROWSE) return false;
+  if (s_build_pending || s_fetch_pending) return false;
+  if (lv_obj_has_flag(s_scr, LV_OBJ_FLAG_HIDDEN) || isAmsDetailPopupOpen()) return false;
+  if (!wifi_ok || displayIsOff() || amsWeightsBusy() || s_weights_redraw) return false;
+  if (lv_disp_get_inactive_time(nullptr) < AMS_REFRESH_QUIET_MS) return false;
+  const bool runs = s_state->connected && amsJobRuns(printerActivity(s_state->state));
+  return millis() - s_fetched_ms >= amsRefreshIntervalMs(runs, s_refresh_fails);
+}
+
+// Takes the fresh answer over and redraws only what it changed.
+static void applyFresh() {
+  const bool moved = amsRemainMoved(*s_state, *s_fresh);
+  amsCarryGrams(*s_state, *s_fresh);
+  const AmsDiff diff = amsStateDiff(*s_state, *s_fresh);
+  *s_state = *s_fresh;
+  drawStatusRow();
+  if (diff == AMS_DIFF_GRID) {
+    redrawGrid();
+    if (moved || amsGramsMissing(*s_state)) startWeights();
+  } else if (diff == AMS_DIFF_HEADERS && !updateUnitHeaders(*s_state)) {
+    redrawGrid();
+  }
+  // A grid cut short keeps saying so (layoutGrid() wrote it before the
+  // status row was drawn over it).
+  if (s_grid_cut) setStatus(T(STR_AMSV_ERR_FULL));
+  if (logLevel() >= LOG_LVL_VERBOSE) {
+    logSDf("AMSVIEW: refreshed printer %d, diff %d", s_printer_id, (int)diff);
+  }
+}
+
+static void quietRefreshTick() {
+  if (!refreshMayRun()) return;
+  if (!pageShowsGrid()) {
+    s_fetch_pending = true;   // fetchAndDraw() sets s_fetched_ms
+    return;
+  }
+  s_fetched_ms = millis();
+  if (!s_fresh) s_fresh = psramNew<AmsSlotState>();
+  if (!s_fresh) return;
+  const int printer = s_printer_id;
+  const unsigned long started = millis();
+  const int code = backendGetAmsState(printer, *s_fresh, AMSV_REFRESH_TIMEOUT_MS);
+  if (logLevel() >= LOG_LVL_VERBOSE) {
+    logSDf("AMSVIEW: quiet refresh HTTP %d in %lu ms", code, millis() - started);
+  }
+  // Nothing on screen can have changed during the call - it holds the loop -
+  // but the checks cost nothing and keep this honest once it moves to a task.
+  if (!s_scr || printer != s_printer_id) return;
+  // An answer without units is not drawn quietly: the full fetch says why.
+  if (code == 200 && s_fresh->valid && s_fresh->unit_count == 0) {
+    s_fetch_pending = true;
+    return;
+  }
+  if (code == 200 && s_fresh->valid) {
+    if (s_refresh_fails > 0) {
+      logSDf("AMSVIEW: quiet refresh answers again after %u failure(s)", (unsigned)s_refresh_fails);
+    }
+    s_refresh_fails = 0;
+    applyFresh();
+    return;
+  }
+  if (s_refresh_fails == 0) {
+    logSDf("AMSVIEW: quiet refresh of printer %d failed, HTTP %d, units %d; the page "
+           "keeps what it shows", printer, code, (int)s_fresh->unit_count);
+  }
+  if (s_refresh_fails < UINT8_MAX) s_refresh_fails++;
+  // The grid stays, but a running job's line would go on counting towards an
+  // end time nobody vouches for any more: the status row says the page is old.
+  if (s_refresh_fails == AMSV_REFRESH_FAILS_SHOWN) setStatusFmt(STR_AMSV_ERR_HTTP, code);
+}
+
 void handleAmsViewDeferredActions() {
   if (show_ams_view_pending) {
     show_ams_view_pending = false;
@@ -1605,4 +1753,5 @@ void handleAmsViewDeferredActions() {
     s_weights_redraw = false;
     if (s_scr) redrawGrid();
   }
+  quietRefreshTick();
 }

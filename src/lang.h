@@ -2286,6 +2286,12 @@ enum StringID {
   STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
   STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
   STR_LIST_SHOWN_OF,          // Link/copy list hint: %d rows shown of %d matching spools
+  STR_AMSV_REMAIN_H,          // AMS view: job time left, %d hours and %02d minutes
+  STR_AMSV_REMAIN_MIN,        // AMS view: job time left under an hour, %d minutes
+  STR_AMSV_END_AT,            // AMS view: when the job ends, %s is the time ("bis 14:35")
+  STR_AMSV_END_TOMORROW,      // AMS view: the end time falls tomorrow, %s is the clock
+  STR_AMSV_CLOCK,             // AMS view: a clock time, %02d hours and %02d minutes
+  STR_AMSV_CLOCK_NONE,        // AMS view: the clock time of a paused job, unknown
   STR_COUNT
 };
 

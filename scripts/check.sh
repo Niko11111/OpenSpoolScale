@@ -267,6 +267,16 @@ if [ "$rc" -eq 0 ]; then ok "IDF components: $out"
 elif [ "$rc" -eq 2 ] || [ "$rc" -eq 3 ]; then warnf "IDF components: $out"
 else bad "IDF components differ from dependencies.lock:"; echo "$out" | sed 's/^/        /'; fi
 
+# 18. AmsSlotState (9.5 kB, services/ams_slots.h) never lands on a task
+#     stack: the loop task has 16 kB. Since its job fields got starting
+#     values, `s = AmsSlotState{}` builds the whole value as a stack copy
+#     first; two nested ones restarted every scale with an AMS printer 30 s
+#     after boot (beta.211). amsSlotStateClear() empties one in place. Also
+#     caught: a local of the type; a static one or one behind psramNew() is
+#     fine, references and pointers are not matched.
+hits=$(grep -rnE 'AmsSlotState\s*(\{\s*\}|\(\s*\))|^\s+AmsSlotState\s+\w+\s*(;|=|\{)' src | grep -vE '^src/services/ams_slots\.h:|^[^:]+:[0-9]+:\s*//' || true)
+if [ -n "$hits" ]; then bad "AmsSlotState built on the stack - use amsSlotStateClear() or psramNew():"; echo "$hits" | sed 's/^/        /'; else ok "no AmsSlotState on a task stack"; fi
+
 echo
 if [ "$fail" -ne 0 ]; then echo "check.sh: FAILED"; exit 1; fi
 if [ "$warn" -ne 0 ]; then echo "check.sh: passed with warnings"; else echo "check.sh: all checks passed"; fi
