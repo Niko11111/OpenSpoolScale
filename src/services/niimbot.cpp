@@ -18,6 +18,10 @@
 #define NB_STATUS_POLL_MS     300
 #define NB_PAGE_TIMEOUT_MS  10000
 #define NB_END_POLL_MS        500
+// The printer info read for the log only: a NIIMBOT M2 answers a request
+// within 60 to 90 ms (TapeWatch, 13.12.2026), so one that has not answered
+// in 300 ms is not waited for the full 2 s; a late reply is skipped later.
+#define NB_EXTRA_TIMEOUT_MS   300
 #define NB_DENSITY              2   // 1 to 5 on the 50 mm class; the app's default
 #define NB_LABEL_WITH_GAPS      1   // die-cut labels with a gap between them
 #define NB_DATA_MAX           255   // one length byte
@@ -318,14 +322,32 @@ static NiimbotResult nbHello(NbJob& job) {
   return NB_OK;
 }
 
+// A reply that comes after its short wait would meet the next request, and
+// a late "not supported" there would end the print. So whatever arrives in
+// one more such wait is read off and only logged.
+static void nbDrainLate(NbJob& job) {
+  const uint32_t from = millis();
+  for (;;) {
+    const uint32_t spent = millis() - from;
+    if (spent >= NB_EXTRA_TIMEOUT_MS || !bleTalkConnected()) return;
+    nbPump(job, NB_EXTRA_TIMEOUT_MS - spent);
+    while (nbTakeFrame(job)) nbLogFrame(job, "rx late");
+  }
+}
+
 // Software, hardware and battery: for the log, and a model may refuse one.
 static void nbLogExtras(NbJob& job) {
   static const struct { uint8_t type; const char* what; } EXTRAS[] = {
     { NB_INFO_SOFTWARE, "software" }, { NB_INFO_HARDWARE, "hardware" }, { NB_INFO_BATTERY, "battery" },
   };
-  for (const auto& e : EXTRAS)
-    if (nbRequest1(job, NB_CMD_PRINTER_INFO, e.type, NB_CMD_PRINTER_INFO + e.type) != NB_OK)
-      logSDf("NIIMBOT: no %s info, going on", e.what);
+  bool missed = false;
+  for (const auto& e : EXTRAS) {
+    if (!nbSend(job, NB_CMD_PRINTER_INFO, &e.type, 1, false)) return;
+    const NiimbotResult r = nbAwait(job, NB_CMD_PRINTER_INFO + e.type, NB_EXTRA_TIMEOUT_MS);
+    if (r != NB_OK) logSDf("NIIMBOT: no %s info, going on", e.what);
+    if (r == NB_NO_REPLY) missed = true;
+  }
+  if (missed) nbDrainLate(job);
 }
 
 static const char* taskName(NiimbotTask t) {
