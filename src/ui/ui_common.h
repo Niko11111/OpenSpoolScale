@@ -61,7 +61,7 @@ void releaseScreen(lv_obj_t **scr);
 // straight to lv_obj_class_init_obj(), which writes to obj->layout_inv. So a
 // list that outgrows the pool is a null dereference, which on the ESP32 is
 // "PANIC (exception/abort)" and on the card is no explanation at all.
-// Reproduced in the simulator, see lvPoolHasRoomForRow() below.
+// Reproduced in the simulator, see lvListRowFits() below.
 //
 // Call it in pairs around a list build, "<name>/pre" and "<name>/post", with
 // rows = 0 on the pre call. The cost of one row is then
@@ -69,22 +69,14 @@ void releaseScreen(lv_obj_t **scr);
 // Silent unless sd_verbose is on, so it costs nothing in normal operation.
 void logLvMem(const char* tag, int rows);
 
-// Whether internal RAM can still take one more list row. Asked before a row is
-// built rather than after each object in it: a row is five objects, and
-// running out between the second and the third was the crash above. Since
-// LVGL can fall back to PSRAM that crash is gone, but a list that asks here
-// still stops: only the filament database picker does, whose lists have no
-// upper bound of their own. Every other list goes on in PSRAM, see
-// lvListRowFits() below.
+// What one list row may take: lvListRowFits() asks for this much before a row
+// is built rather than after each object in it. A row is five objects, and
+// running out between the second and the third was the crash above.
 //
 // The reserve scales with the pointer width, so the same number covers the
 // device and the 64 bit host the simulator runs on, where every object is
 // about twice the size.
 #define LV_ROW_RESERVE_BYTES  (3072u * (sizeof(void*) / 4u))
-// A refusal is logged with the free heap, then at most once per this many ms
-// while the low lasts; the line counts the refusals it stands for.
-#define LV_ROW_REFUSAL_LOG_MS 10000u
-bool lvPoolHasRoomForRow();
 
 // A list that goes on past the internal reserve instead of stopping there.
 //
@@ -92,9 +84,10 @@ bool lvPoolHasRoomForRow();
 // only those rows: the ones before it stay in internal RAM. PSRAM rows draw
 // slower, so scrolling down to them may stutter, but a row that is left out
 // cannot be chosen at all - issue #125 lost the one new spool that way, as
-// row 14 of a list cut at 10. Only for a list with an upper bound of its own
-// (spool_list_limit, LINK_GROUP_MAX, location_list_limit): this gate does not
-// limit the length, it only stops when PSRAM itself runs short.
+// row 14 of a list cut at 10, and the filament database picker showed 15 of
+// 47 colours (15.12.2026). Every list needs an upper bound of its own
+// (spool_list_limit, LINK_GROUP_MAX, location_list_limit, DBP_ROWS_MAX): this
+// gate does not limit the length, it only stops when PSRAM itself runs short.
 //
 // One LvListRows per list build, begun before the first row. `cut_at` then
 // names the row that was refused, for the hint that the list is incomplete.
@@ -108,24 +101,6 @@ void lvListRowsBegin(LvListRows* rows, const char* name);
 // Asked before row `row` (0 based) is built. Logs once where the list moves
 // to PSRAM; false only when PSRAM is below LV_LIST_PSRAM_FLOOR_BYTES.
 bool lvListRowFits(LvListRows* rows, int row);
-
-// A list that lvPoolHasRoomForRow() cut short is often cut by a passing low,
-// not by a full pool: a transfer's WiFi buffers hold some 25 kB of the
-// internal heap for a second or two (07.11.2026). A screen notes the cut and
-// builds the list again once there is room, a few times at most.
-#define LV_CUT_RETRY_MS  700
-#define LV_CUT_RETRIES   4
-struct LvCutRetry {
-  uint32_t cut_ms;   // lv_tick_get() when a list was cut, 0: none cut
-  uint8_t  tries;    // lists built again since the last reset
-};
-// lvPoolHasRoomForRow(), noting a refusal in `r`.
-bool lvRoomForRowNoted(LvCutRetry* r);
-// True once for a noted cut at least LV_CUT_RETRY_MS old, when there is room
-// for a row again and tries are left.
-bool lvCutRetryDue(LvCutRetry* r);
-// A list the user asked for: the tries start over.
-void lvCutRetryReset(LvCutRetry* r);
 
 // Neutral grey for a colour swatch with no usable colour behind it.
 #define SWATCH_FALLBACK_COLOR UI_COL_SWATCH_NONE

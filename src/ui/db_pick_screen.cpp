@@ -25,8 +25,10 @@
 
 // A list longer than this is cut by colour family first.
 #define DBP_FAMILY_MIN_ROWS   20
-// From this many makers on, a letter shows its makers: a tile takes some 330
-// bytes of internal RAM, and SpoolmanDB's 86 did not fit (07.11.2026).
+// Rows a list of every colour shows at most (FilamentDB Polymaker PLA: 508).
+// The list of one colour is never capped: there is no step left to narrow it.
+#define DBP_ROWS_MAX          100
+// From this many makers on, a letter shows its makers.
 #define DBP_MAKER_FILTER_MIN  40
 // Product lines a list is cut by (SUNLU PLA in the FilamentDB: 32).
 #define DBP_LINES_MAX         48
@@ -98,11 +100,10 @@ static DbpNav    s_nav = NAV_NONE;
 static int       s_nav_arg = 0;
 static lv_obj_t* s_letter_target[DBP_LETTERS];
 static lv_obj_t* s_letter_btn[DBP_LETTERS];
-static LvCutRetry s_cut = {};   // a list cut for want of room, see rebuildCutList()
+static LvListRows s_rows;   // the list being built, begun by makeBody()
 
-// Shared styles. A list of 67 makers is some 140 objects, and every local
-// style property is an allocation of its own in the LVGL pool: with local
-// styles the pool ran low at tile 62 in the simulator.
+// Shared styles: every local style property is an allocation of its own, and
+// a list of 100 entries is some 400 objects.
 static lv_style_t s_st_tile, s_st_tile_pressed, s_st_letter, s_st_swatch;
 static lv_style_t s_st_text, s_st_text_body, s_st_text_soft;
 static bool       s_styles_ready = false;
@@ -244,6 +245,7 @@ static lv_obj_t* makeBody(int y, int h) {
   lv_obj_set_style_pad_column(s_body, DBP_GAP, 0);
   lv_obj_set_flex_flow(s_body, LV_FLEX_FLOW_ROW_WRAP);
   lv_obj_set_scroll_dir(s_body, LV_DIR_VER);
+  lvListRowsBegin(&s_rows, "DbPick");
   return s_body;
 }
 
@@ -422,7 +424,7 @@ static void addMakers(lv_obj_t* body, bool owned) {
   for (int i = 0; i < fdbMakerCount(); i++) {
     const FdbMaker* m = fdbMaker(i);
     if (m->owned != owned) continue;
-    if (!lvRoomForRowNoted(&s_cut)) { logSDf("DbPick: LVGL pool low, makers cut at %d", i); return; }
+    if (!lvListRowFits(&s_rows, lv_obj_get_child_cnt(body))) return;
     lv_obj_t* t = makerTile(body, i, owned);
     if (owned) continue;
     const int letter = letterOf(m->name);
@@ -461,7 +463,7 @@ static void fillFilteredMakers(lv_obj_t* body) {
   for (int i = 0; i < fdbMakerCount(); i++) {
     const FdbMaker* m = fdbMaker(i);
     if (letterOf(m->name) != s_letter) continue;
-    if (!lvRoomForRowNoted(&s_cut)) { logSDf("DbPick: LVGL pool low, makers cut at %d", i); break; }
+    if (!lvListRowFits(&s_rows, lv_obj_get_child_cnt(body))) break;
     makerTile(body, i, m->owned);
   }
   caption(body, T(STR_DBPICK_NOT_LISTED));
@@ -505,7 +507,7 @@ static void showMaterials() {
   lv_obj_t* body = newBody(DBP_BODY_Y, DBP_BODY_H);
   caption(body, T(STR_MAT_TITLE));
   for (int i = 0; i < n; i++) {
-    if (!lvRoomForRowNoted(&s_cut)) { logSDf("DbPick: LVGL pool low, materials cut at %d", i); break; }
+    if (!lvListRowFits(&s_rows, i)) break;
     const FdbPair* p = fdbPair(pairs[i]);
     lv_obj_t* t = tile(body, DBP_TILE_W, DBP_MAT_TILE_H, NAV_MATERIAL, pairs[i]);
     tileText(t, p->material, &s_st_text_body, LV_ALIGN_TOP_MID, 0);
@@ -513,6 +515,7 @@ static void showMaterials() {
     snprintf(count, sizeof(count), "%u", (unsigned)p->count);
     tileText(t, count, &s_st_text_soft, LV_ALIGN_BOTTOM_MID, 0);
   }
+  if (s_rows.cut_at >= 0) caption(body, T(STR_DBPICK_NOT_LISTED));
 }
 
 // Entries come sorted by name, then weight: one name, its sizes after it.
@@ -580,9 +583,9 @@ static void showLines() {
   lv_obj_t* body = newBody(DBP_BODY_Y, DBP_BODY_H);
   caption(body, T(STR_DBPICK_LINE_TITLE));
   int total = s_line_rest;
+  for (int k = 0; k < s_line_n; k++) total += s_line_count[k];
   for (int k = 0; k < s_line_n; k++) {
-    total += s_line_count[k];
-    if (!lvRoomForRowNoted(&s_cut)) { logSDf("DbPick: LVGL pool low, lines cut at %d", k); break; }
+    if (!lvListRowFits(&s_rows, k)) break;
     lv_obj_t* t = tile(body, DBP_TILE_W, DBP_MAT_TILE_H, NAV_LINE, k);
     char text[32];
     fdbLineName(*fdbEntry(s_line_first[k]), T(STR_DBPICK_LINE_OTHER), text, sizeof(text));
@@ -598,6 +601,7 @@ static void showLines() {
   char text[24];
   snprintf(text, sizeof(text), T(STR_DBPICK_ALL), total);
   tileText(all, text, &s_st_text, LV_ALIGN_CENTER, 0);
+  if (s_rows.cut_at >= 0) caption(body, T(STR_DBPICK_NOT_LISTED));
 }
 
 // ------------------------------------------------------------
@@ -700,17 +704,26 @@ static void showEntries() {
   setTitle(title);
   lv_obj_t* body = newBody(DBP_BODY_Y, DBP_BODY_H);
   logLvMem("dbpick-entries/pre", 0);
-  int rows = 0;
+  const bool narrowable = s_family_step && s_family < 0;
+  int shown = 0, total = 0;
   for (int i = 0; i < fdbEntryCount(); ) {
     const int n = sizesFrom(i);
     if (inFamily(*fdbEntry(i))) {
-      if (!lvRoomForRowNoted(&s_cut)) { logSDf("DbPick: LVGL pool low, list cut at %d", rows); break; }
-      entryRow(body, i, n);
-      rows++;
+      total++;
+      if ((!narrowable || shown < DBP_ROWS_MAX) && s_rows.cut_at < 0 && lvListRowFits(&s_rows, shown)) {
+        entryRow(body, i, n);
+        shown++;
+      }
     }
     i += n;
   }
-  logLvMem("dbpick-entries/post", rows);
+  if (shown < total) {
+    logSDf("DbPick: %d of %d rows shown", shown, total);
+    char hint[96];
+    snprintf(hint, sizeof(hint), T(narrowable ? STR_DBPICK_SHOWN_OF : STR_DBPICK_NOT_LISTED), shown, total);
+    addListMoreInfoText(body, hint);
+  }
+  logLvMem("dbpick-entries/post", shown);
 }
 
 static void showFamilyStep() {
@@ -930,7 +943,6 @@ static void pickEntry(int i) {
 
 static void runNav(DbpNav nav, int arg) {
   if (nav != NAV_OPEN && !s_scr) return;
-  lvCutRetryReset(&s_cut);
   switch (nav) {
     case NAV_OPEN:     openPicker(); break;
     case NAV_CLOSE:    dbPickClose(); break;
@@ -963,20 +975,9 @@ static void runNav(DbpNav nav, int arg) {
   }
 }
 
-// The step on screen built again, when a low of the heap cut its list.
-static void rebuildCutList() {
-  if (!s_scr || s_size || s_wait != FDB_JOB_NONE || s_nav != NAV_NONE || !lvCutRetryDue(&s_cut)) return;
-  logSDf("DbPick: step %d built again after a cut", (int)s_step);
-  if (s_step == DBP_MAKER) { if (s_letter >= 0) showLetter(s_letter); else showMakers(); }
-  else if (s_step == DBP_MATERIAL) showMaterials();
-  else if (s_step == DBP_LINE)     showLines();
-  else if (s_step == DBP_ENTRIES)  showEntries();
-}
-
 void dbPickTick() {
   dbPickCoreTick();
   collectLoad();
-  rebuildCutList();
   if (s_wait != FDB_JOB_NONE) {
     linkWaitCardBytes(fdbBytes());
     if (linkWaitCardCancelTake()) {

@@ -5035,6 +5035,9 @@ const char* const STRINGS[][3] = {
   { "Etikettendrucker",      "Label printer",     "Imprimante" },  // STR_PRN_LABEL_PRINTER
   { "Bluetooth einschalten", "Turn on Bluetooth", "Activer le Bluetooth" },  // STR_PRN_BT_ON
   { "Modell korrigieren",    "Correct the model", "Corriger le modèle" },  // STR_PRN_MODEL_FIX
+  { "%d von %d gezeigt - für den Rest zurück und eine Farbe wählen",
+    "%d of %d shown - go back and pick a colour for the rest",
+    "%d sur %d affichés - retour, puis une couleur pour le reste" },  // STR_DBPICK_SHOWN_OF
 };
 
 StringID tagWriteResultString(uint8_t code) {

@@ -308,6 +308,7 @@ STR_DBPICK_LINE_TITLE	14	452	NEVER	src/ui/db_pick_screen.cpp caption, DBP_ROW_W
 STR_DBPICK_LINE_OTHER	16	140	NEVER	src/ui/db_pick_screen.cpp line tile, 148 - 2 * (2 + 1) - 2
 STR_DBPICK_PICK_LETTER	14	452	WRAP:2	src/ui/db_pick_screen.cpp caption, DBP_ROW_W
 STR_DBPICK_FM_NO_PLUGIN	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
+STR_DBPICK_SHOWN_OF	12	440	WRAP:2	src/ui/db_pick_screen.cpp showEntries, the hint row under a capped list
 STR_DBPICK_SM_UNREACHABLE	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
 STR_TAGNEW_FROM_FDB	16	360	NEVER	src/ui/tag_create_popup.cpp status line of the card, UI_POPUP_W - UI_CARD_TEXT_PAD
 STR_TAGDB_TITLE	20	400	NEVER	src/ui/tag_db_diff_popup.cpp title, UI_POPUP_W

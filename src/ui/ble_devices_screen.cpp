@@ -285,12 +285,11 @@ void buildBleDevicesScreen() {
   const BleCandidatePage page = bleCandidatePage(ble_devices, ble_device_count,
                                                  ble_show_all, ble_page, printer.address);
   ble_page = page.number;
-  // No lvPoolHasRoomForRow() per row: a page holds BLE_DEVICE_PAGE_SIZE rows
-  // at most, the length that limit is there to keep lists to, and a cut page
-  // hides the very printer the scan found. On a scale whose internal heap
-  // rests a little under the reserve every page was cut at 0 rows, so the
-  // printer could only be picked in the browser (05.12.2026). Past the
-  // reserve the rows come from PSRAM, as in the location picker.
+  // No room check per row: a page holds BLE_DEVICE_PAGE_SIZE rows at most, and
+  // a cut page hides the very printer the scan found. On a scale whose
+  // internal heap rests a little under the reserve every page was cut at 0
+  // rows, so the printer could only be picked in the browser (05.12.2026).
+  // Past the reserve the rows come from PSRAM, as in the location picker.
   for (int p = 0; p < page.count; ++p) {
     const int i = page.indices[p];
     char name[BLE_NAME_LEN];

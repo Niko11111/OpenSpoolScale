@@ -530,11 +530,10 @@ static int markBay(lv_obj_t* tile, const AmsSlotTray& tray) {
 // largest free block after a few minutes of navigating.
 static lv_obj_t* buildTile(lv_obj_t* parent, const AmsSlotUnit& unit,
                            const AmsSlotTray& tray, int x, int y) {
-  // No lvPoolHasRoomForRow() here: the printer's units bound the tiles, and
-  // once LVGL has filled the internal heap to its reserve that limit cut a
-  // four-unit setup after 8 or 9 tiles at random (06.12.2026, issue #114).
-  // Past the reserve the last tiles come from PSRAM; a tile is null only
-  // when PSRAM is out too.
+  // No room check here: the printer's units bound the tiles, and once LVGL has
+  // filled the internal heap to its reserve a check cut a four-unit setup
+  // after 8 or 9 tiles at random (06.12.2026, issue #114). Past the reserve
+  // the last tiles come from PSRAM; a tile is null only when PSRAM is out too.
   initTileStyles();
 
   lv_obj_t* tile = lv_obj_create(parent);

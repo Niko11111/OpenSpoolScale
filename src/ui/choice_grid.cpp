@@ -223,13 +223,12 @@ static lv_obj_t* buildArea(lv_obj_t* box, int content_h, int height) {
 void showChoiceGrid(int title, const ChoiceCard* cards, int count,
                     int current, int cols, ChoicePickCb cb) {
   closeChoiceGrid();
-  // No lvPoolHasRoomForRow() here, for the reason status_picker.cpp gives:
-  // that limit keeps long lists out of PSRAM, and this is one box of at most
-  // CHOICE_GRID_MAX cards the user just asked for. Refusing it answered the
-  // tap with nothing at all: on a scale whose internal heap rests a little
-  // under the reserve, the printer's model and label stock could not be
-  // changed on the device (heap=65528 against 64 kB + 3 kB, 05.12.2026).
-  // Past the reserve its blocks come from PSRAM.
+  // No lvListRowFits() here, for the reason status_picker.cpp gives: this is
+  // one box of at most CHOICE_GRID_MAX cards the user just asked for. Refusing
+  // it answered the tap with nothing at all: on a scale whose internal heap
+  // rests a little under the reserve, the printer's model and label stock
+  // could not be changed on the device (heap=65528 against 64 kB + 3 kB,
+  // 05.12.2026). Past the reserve its blocks come from PSRAM.
   if (count < 1 || count > CHOICE_GRID_MAX || cols < 1) return;
   s_cb = cb;
 

@@ -232,10 +232,10 @@ static void oneLine(lv_obj_t* l, int w, const lv_font_t* font);
 
 static void showSpoolAsk(AmsdAsk kind) {
   releaseScreen(&s_ask);
-  // No lvPoolHasRoomForRow() here: that limit keeps long lists out of PSRAM,
-  // where they scroll with a stutter. This is one box the user just asked
-  // for, and refusing it left the tap without any answer once the card had
-  // brought internal RAM within a few hundred bytes of the reserve.
+  // No lvListRowFits() here: it is for lists, and this is one box the user
+  // just asked for. Past the reserve it is built in PSRAM: refusing it left
+  // the tap without any answer once the card had brought internal RAM within a
+  // few hundred bytes of the reserve.
   s_ask_kind = kind;
   const bool takeout = (kind == AMSD_ASK_TAKEOUT);
   // Decided once, so the whole box is drawn for one question or the other.
@@ -1001,9 +1001,9 @@ void showAmsDetailPopup(const AmsSpoolDetail& d) {
   // stands should show that bay, not two cards.
   closeAmsDetailPopup();
 
-  // No lvPoolHasRoomForRow() here, as in showSpoolAsk(): one card the user
-  // asked for, which past the reserve is built in PSRAM rather than refused
-  // (issue #114).
+  // No lvListRowFits() here, as in showSpoolAsk(): one card the user asked
+  // for, which past the reserve is built in PSRAM rather than refused (issue
+  // #114).
   logLvMem("amsdetail/pre", 0);
 
   s_pop = lv_obj_create(lv_scr_act());

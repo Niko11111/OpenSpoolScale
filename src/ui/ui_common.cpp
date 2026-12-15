@@ -19,7 +19,6 @@
 #include "tare_entry.h"
 #include "tare_missing_popup.h"
 #include "services/backend.h"
-#include "services/backend_job_rules.h"
 #include "services/filaman_api.h"
 #include "services/settings_registry.h"
 #include "services/user_options.h"
@@ -358,39 +357,6 @@ void logLvMem(const char* tag, int rows) {
     (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
 }
 
-// One gate for every refusal: a cut list asks again on its retries, so a
-// lasting low would otherwise write a line every LV_CUT_RETRY_MS. A row that
-// fits resets it, so each list build that is cut still leaves its one line.
-static LogGate s_row_refusal_gate{};
-
-// Which of the two limits said no, and what the heap looked like then, so a
-// cut list in the field can be told from a passing WiFi low.
-static void logRowRefusal() {
-  if (!logGateDue(&s_row_refusal_gate, lv_tick_get(), LV_ROW_REFUSAL_LOG_MS)) return;
-  const LvMemStats m = lvMemStats();
-  // The first of the two tests in lvMemInternalRoom() (lvgl_mem.cpp).
-  const bool over_budget = m.int_used + LV_ROW_RESERVE_BYTES > LVGL_MEM_INTERNAL_BUDGET;
-  logSDf("LVMEM: row refused (%s), heap=%u largest=%u int=%u ps=%u, %u more since last line",
-         over_budget ? "budget" : "reserve",
-         (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
-         (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-         (unsigned)m.int_used, (unsigned)m.ps_used,
-         (unsigned)logGateTakeSuppressed(&s_row_refusal_gate));
-}
-
-bool lvPoolHasRoomForRow() {
-  // Fragmentation, the second thing the old pool check watched, is the heap's
-  // business now: a row's blocks are small enough for any gap it has, and a
-  // block that finds none goes to PSRAM instead of failing.
-  if (lvMemInternalRoom(LV_ROW_RESERVE_BYTES)) {
-    // The low is over: the next one starts with a line of its own.
-    logGateReset(&s_row_refusal_gate);
-    return true;
-  }
-  logRowRefusal();
-  return false;
-}
-
 void lvListRowsBegin(LvListRows* rows, const char* name) {
   rows->name       = name;
   rows->psram_from = -1;
@@ -413,28 +379,6 @@ bool lvListRowFits(LvListRows* rows, int row) {
            rows->name, row);
   }
   return true;
-}
-
-bool lvRoomForRowNoted(LvCutRetry* r) {
-  if (lvPoolHasRoomForRow()) return true;
-  if (!r->cut_ms) r->cut_ms = lv_tick_get() | 1u;   // never 0, which means "none cut"
-  return false;
-}
-
-bool lvCutRetryDue(LvCutRetry* r) {
-  if (!r->cut_ms || r->tries >= LV_CUT_RETRIES) return false;
-  if (lv_tick_elaps(r->cut_ms) < LV_CUT_RETRY_MS) return false;
-  // Still as low as when it was cut: the same list would be cut again, and
-  // a list built again loses its scroll position for nothing.
-  if (!lvPoolHasRoomForRow()) { r->cut_ms = lv_tick_get() | 1u; return false; }
-  r->cut_ms = 0;
-  r->tries++;
-  return true;
-}
-
-void lvCutRetryReset(LvCutRetry* r) {
-  r->cut_ms = 0;
-  r->tries  = 0;
 }
 
 int filamanStatusStrId(int status_id) {

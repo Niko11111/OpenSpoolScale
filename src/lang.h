@@ -2295,6 +2295,7 @@ enum StringID {
   STR_PRN_LABEL_PRINTER,      // the label printer's tile on the Connection screen and its screen's title
   STR_PRN_BT_ON,              // printer screen: the row that switches Bluetooth on
   STR_PRN_MODEL_FIX,          // printer screen: the model row once a printer is set up
+  STR_DBPICK_SHOWN_OF,        // database picker: the hint under a list that shows only some of its rows
   STR_COUNT
 };
 
