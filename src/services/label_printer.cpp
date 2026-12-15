@@ -426,7 +426,8 @@ LabelPrintResult labelPrinterPrint(const LabelPrinterConfig& c, const LabelRaste
   if (p.protocol == LP_PROTO_TSPL)
     return fromBle(tsplPrint(c.address, image, c.media_width_mm, c.media_length_mm, progress));
   const PhomemoModel pm = p.protocol == LP_PROTO_PHOMEMO_M220 ? PHOMEMO_M220 : PHOMEMO_M110;
-  return fromBle(phomemoMSeriesPrint(pm, c.address, image, progress));
+  const uint16_t gap_ms = p.model == LP_MODEL_M220 ? PHOMEMO_M220_CHUNK_GAP_MS : 0;
+  return fromBle(phomemoMSeriesPrint(pm, c.address, image, progress, gap_ms));
 }
 
 int labelPrintResultString(LabelPrintResult r) {

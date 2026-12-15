@@ -39,9 +39,16 @@ static const BleDone PHOMEMO_AWAIT_M110 = {
   PHOMEMO_STATUS_UUID, PHOMEMO_DONE, sizeof(PHOMEMO_DONE), PHOMEMO_DONE_WAIT_MS, PHOMEMO_DONE_UUID
 };
 
+// The session's copy with the caller's pace. Static: the notify callback
+// reads it from the host task, which must never reach a returned frame.
+static BleDone s_await;
+
 BleWriteResult phomemoMSeriesPrint(PhomemoModel model, const char* address,
-                                   const LabelRaster& image, BleProgressFn progress) {
+                                   const LabelRaster& image, BleProgressFn progress,
+                                   uint16_t chunk_gap_ms) {
   if (model == PHOMEMO_NONE || !labelRasterValid(image)) return BLE_WRITE_FAILED;
+  s_await = model == PHOMEMO_M220 ? PHOMEMO_AWAIT : PHOMEMO_AWAIT_M110;
+  s_await.chunk_gap_ms = chunk_gap_ms;
   uint8_t header[8];
   rasterHeader(header, image.width, image.height);
   logSDf("Phomemo: %s %ux%u (%u bytes) to %s",
@@ -57,7 +64,7 @@ BleWriteResult phomemoMSeriesPrint(PhomemoModel model, const char* address,
       { M220_FEED, sizeof(M220_FEED) },
     };
     return bleWriteBlocks(address, PHOMEMO_SERVICE_UUID, PHOMEMO_WRITE_UUID,
-                          blocks, sizeof(blocks) / sizeof(blocks[0]), progress, &PHOMEMO_AWAIT);
+                          blocks, sizeof(blocks) / sizeof(blocks[0]), progress, &s_await);
   }
   const BleBlock blocks[] = {
     { M110_SPEED, sizeof(M110_SPEED) },
@@ -69,5 +76,5 @@ BleWriteResult phomemoMSeriesPrint(PhomemoModel model, const char* address,
     { M110_FOOT_B, sizeof(M110_FOOT_B) },
   };
   return bleWriteBlocks(address, PHOMEMO_SERVICE_UUID, PHOMEMO_WRITE_UUID,
-                        blocks, sizeof(blocks) / sizeof(blocks[0]), progress, &PHOMEMO_AWAIT_M110);
+                        blocks, sizeof(blocks) / sizeof(blocks[0]), progress, &s_await);
 }

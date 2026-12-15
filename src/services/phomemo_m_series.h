@@ -31,7 +31,15 @@ enum PhomemoModel : uint8_t { PHOMEMO_NONE = 0, PHOMEMO_M220 = 1, PHOMEMO_M110 =
 #define PHOMEMO_STATUS_UUID  0xff03
 #define PHOMEMO_DONE_UUID    0xff01
 
+// The pause after each chunk on the M220 itself. Its 50 x 30 raster is 135
+// chunks of 128 bytes, so 20 ms of pause each spent 2.7 s; a phone printed
+// it cleanly at 10 ms (TapeWatch, 13.12.2026). The M200 and M221 share its
+// bytes but nobody has printed on them: they keep the default with the M110.
+#define PHOMEMO_M220_CHUNK_GAP_MS 10
+
 // Sends one raster. The raster must already fit the head; the printer
-// service checks that. Returns the transport's verdict.
+// service checks that. chunk_gap_ms is the pause after each chunk, 0 for
+// the transport's default. Returns the transport's verdict.
 BleWriteResult phomemoMSeriesPrint(PhomemoModel model, const char* address,
-                                   const LabelRaster& image, BleProgressFn progress);
+                                   const LabelRaster& image, BleProgressFn progress,
+                                   uint16_t chunk_gap_ms);
