@@ -1,5 +1,6 @@
 #include "color_family.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -17,6 +18,15 @@
 #define CF_BROWN_MAX_L         0.45f
 #define CF_BROWN_HUE_FROM_DEG  15.0f
 #define CF_BROWN_HUE_TO_DEG    50.0f
+// The distance between a colour's strongest and weakest channel, 0..1. Very
+// light colours reach a high HLS saturation with next to none of it: a white
+// spool entered as FFFAF2 has saturation 1 and the hue of orange.
+#define CF_WHITE_MAX_CHROMA    0.08f
+// Beige, cream, sand and bone are a pale orange or yellow, which nobody looks
+// for under orange: they share the family of brown.
+#define CF_BEIGE_MAX_CHROMA    0.40f
+#define CF_BEIGE_HUE_FROM_DEG  15.0f
+#define CF_BEIGE_HUE_TO_DEG    55.0f
 // An alpha below this is mostly see-through. Without a hue that is a clear
 // filament; with one ("Translucent Red", 3CD8100C in SpoolmanDB) it stays
 // with its hue, where anyone holding the spool would look for it.
@@ -60,8 +70,11 @@ static void toHls(float r, float g, float b, float* h, float* l, float* s) {
   if (*h < 0.0f) *h += 360.0f;
 }
 
-static ColorFamily familyOfHue(float h, float l) {
+static float chromaOf(float l, float s) { return s * (1.0f - fabsf(2.0f * l - 1.0f)); }
+
+static ColorFamily familyOfHue(float h, float l, float chroma) {
   if (l < CF_BROWN_MAX_L && h >= CF_BROWN_HUE_FROM_DEG && h < CF_BROWN_HUE_TO_DEG) return CF_BROWN;
+  if (chroma <= CF_BEIGE_MAX_CHROMA && h >= CF_BEIGE_HUE_FROM_DEG && h < CF_BEIGE_HUE_TO_DEG) return CF_BROWN;
   for (const HueBand& band : HUE_BANDS)
     if (h < band.to_deg) return band.family;
   return CF_RED;
@@ -79,17 +92,20 @@ ColorFamily colorFamilyOf(const char* hex, uint8_t ncolors) {
 
   float h, l, s;
   toHls(r / 255.0f, g / 255.0f, b / 255.0f, &h, &l, &s);
+  const float chroma = chromaOf(l, s);
   ColorFamily f;
   if (l < CF_BLACK_MAX_L) f = CF_BLACK;
-  else if ((l > CF_WHITE_MIN_L && s < CF_WHITE_MAX_S) || (s < CF_PALE_MAX_S && l > CF_PALE_MIN_L))
+  else if ((l > CF_WHITE_MIN_L && (s < CF_WHITE_MAX_S || chroma <= CF_WHITE_MAX_CHROMA)) ||
+           (s < CF_PALE_MAX_S && l > CF_PALE_MIN_L))
     f = CF_WHITE;
   else if (s < CF_GREY_MAX_S) f = CF_GREY;
-  else return familyOfHue(h, l);
+  else return familyOfHue(h, l, chroma);
   return see_through ? CF_CLEAR : f;
 }
 
 // The scale of colorFamilyTypicality().
 #define CF_TYPICAL_MAX  1000
+#define CF_BEIGE_TILE_WEIGHT  0.25f
 
 int colorFamilyTypicality(const char* hex, ColorFamily family) {
   if (!hex) return 0;
@@ -104,6 +120,8 @@ int colorFamilyTypicality(const char* hex, ColorFamily family) {
     case CF_BLACK: score = 1.0f - l; break;
     case CF_WHITE: case CF_CLEAR: score = l; break;
     case CF_GREY:  score = 1.0f - s; break;
+    // A beige only where the list has no brown, however muted.
+    case CF_BROWN: score = s * (1.0f - l) * (l < CF_BROWN_MAX_L ? 1.0f : CF_BEIGE_TILE_WEIGHT); break;
     // A strong hue at middle lightness: neither washed out nor nearly black.
     default:       score = s * (1.0f - 2.0f * (l > 0.5f ? l - 0.5f : 0.5f - l)); break;
   }

@@ -38,13 +38,16 @@
 // form 204 makers and 1334 pairs (03.11.2026), which is why the pairs have room
 // to spare: 2400 of them take 53 kB of PSRAM, while a maker past the limit
 // reads as having no filaments at all. The longest list, FilamentDB Polymaker
-// PLA, is 537 entries. An entry is about 260 bytes, the full list 156 kB of PSRAM.
+// PLA, is 537 entries (October 2026). An entry is about 260 bytes: a list starts
+// with 156 kB of PSRAM and grows in steps, so only a longer one costs more.
 #define FDB_MAKERS_MAX      400
 #define FDB_PAIRS_MAX       2400
 // One maker's materials, as the picker lists them; it holds them on the stack.
 // The most anywhere is 46, Bambu Lab at Spooly (03.11.2026).
 #define FDB_MAKER_PAIRS_MAX 128
-#define FDB_ENTRIES_MAX     600
+#define FDB_ENTRIES_START   600
+#define FDB_ENTRIES_STEP    300
+#define FDB_ENTRIES_MAX     1500
 // A name in SpoolmanDB is at most 58 bytes, a FilamentDB designation 84
 // (09.10.2026).
 #define FDB_NAME_MAX        96
@@ -162,6 +165,8 @@ int             fdbPairsOf(int maker, uint16_t* out, int out_max);
 bool            fdbMakerHasPairs(int maker);
 const FdbPair*  fdbPair(int i);
 int             fdbEntryCount();
+// The database has more than the list could hold: the screen says so.
+bool            fdbEntriesCut();
 const FdbEntry* fdbEntry(int i);
 
 // The entry's name as the screen shows it: without the trademark signs the
@@ -204,8 +209,10 @@ void fdbMakerAdd(const char* maker, uint16_t count);
 void fdbPairAdd(const char* maker, const char* material, uint16_t count);
 // Marks a maker the inventory has. Case does not matter.
 void fdbMarkOwned(const char* maker);
-// False once the list is full.
+// False once the list is full, at FDB_ENTRIES_MAX or without PSRAM to grow.
 bool fdbEntryAdd(const FdbEntry& e);
+// The loader stopped asking before the database had no more.
+void fdbNoteEntriesCut();
 // Whether the list has the entry's name in its weight already: the same
 // filament on a cardboard and a plastic spool is one choice.
 bool fdbEntryListed(const FdbEntry& e);

@@ -66,6 +66,7 @@ struct FmMaterial {
 };
 
 struct EntriesCtx {
+  int  seen;       // filaments the pages brought, taken or not
   int  no_color;
   bool full;
 };
@@ -302,6 +303,7 @@ static uint8_t colorOffset(const char* designation, const char* color_name) {
 
 static void entryItem(JsonObjectConst f, void* p) {
   EntriesCtx* ctx = (EntriesCtx*)p;
+  ctx->seen++;
   if (ctx->full || !diameterFits(f)) return;
   FdbEntry e = {};
   // Without a colour the filament cannot be created, nor drawn.
@@ -345,14 +347,15 @@ int filamanFdbLoadEntries(const char* base_url, const char* api_key,
   }
   JsonDocument filter;
   entryFilter(filter);
-  EntriesCtx ctx = { 0, false };
+  EntriesCtx ctx = { 0, 0, false };
   const FmList list = { base_url, api_key,
                         String("/api/v1/filamentdb/filaments?manufacturer_id=") + m->id + "&material_key=" +
                           filamanUrlEncode(key) + "&page_size=" + FM_FDB_PAGE + "&page=",
                         FM_FDB_PAGE, &filter, entryItem, entriesFull, &ctx };
   const int code = eachItem(list, FM_FDB_PAGES_MAX);
+  if (ctx.seen >= FM_FDB_PAGES_MAX * FM_FDB_PAGE) fdbNoteEntriesCut();
   if (ctx.no_color) logSDf("Filament DB: %s %s, %d without a colour left out", maker, material, ctx.no_color);
-  if (ctx.full) logSDf("Filament DB: %s %s cut at %d entries", maker, material, FDB_ENTRIES_MAX);
+  if (ctx.full) logSDf("Filament DB: %s %s cut at %d entries", maker, material, fdbEntryCount());
   return code;
 }
 

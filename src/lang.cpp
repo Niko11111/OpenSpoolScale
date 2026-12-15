@@ -3163,9 +3163,9 @@ const char* const STRINGS[][3] = {
   { "Pink",
     "Pink",
     "Rose" },  // STR_DBPICK_FAM_PINK
-  { "Braun",
-    "Brown",
-    "Marron" },  // STR_DBPICK_FAM_BROWN
+  { "Braun/Beige",
+    "Brown/Beige",
+    "Marron/Beige" },  // STR_DBPICK_FAM_BROWN
   { "Schwarz",
     "Black",
     "Noir" },  // STR_DBPICK_FAM_BLACK

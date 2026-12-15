@@ -261,7 +261,7 @@ int bambuddyFdbLoadEntries(const char* base_url, const char* api_key,
                              { "id", "manufacturer", "material", "color_name", "hex_color" },
                              entryColor, &pick);
   if (code != 200) return code;
-  if (pick.full) logSDf("Filament DB: %s %s cut at %d entries", maker, material, FDB_ENTRIES_MAX);
+  if (pick.full) logSDf("Filament DB: %s %s cut at %d entries", maker, material, fdbEntryCount());
   if (pick.no_color) logSDf("Filament DB: %s %s, %d without a colour left out", maker, material, pick.no_color);
   return 200;
 }

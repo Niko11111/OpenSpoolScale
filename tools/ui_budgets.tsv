@@ -300,7 +300,7 @@ STR_DBPICK_FAM_GREY	14	102	NEVER	src/ui/db_pick_screen.cpp:418 family tile, 110 
 STR_DBPICK_FAM_WHITE	14	102	NEVER	src/ui/db_pick_screen.cpp:418 family tile, 110 - 2 * 4
 STR_DBPICK_FAM_MULTI	14	102	NEVER	src/ui/db_pick_screen.cpp:418 family tile, 110 - 2 * 4
 STR_DBPICK_FAM_CLEAR	14	102	NEVER	src/ui/db_pick_screen.cpp:418 family tile, 110 - 2 * 4
-STR_DBPICK_SIZE_TITLE	20	376	NEVER	src/ui/db_pick_screen.cpp:559 size question, UI_POPUP_W - 2 * UI_CARD_ROW_X
+STR_DBPICK_SIZE_TITLE	20	376	NEVER	src/ui/db_pick_size_popup.cpp size question, UI_POPUP_W - 2 * UI_CARD_ROW_X
 STR_DBPICK_NEEDS_NEWER	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
 STR_DBPICK_FAILED	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W
 STR_DBPICK_EMPTY	16	452	WRAP:3	src/ui/db_pick_screen.cpp message, DBP_ROW_W

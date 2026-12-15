@@ -344,7 +344,7 @@ static int loadLightEntries(const char* base_url, EntriesCtx* ctx) {
   const String path = lightListPath(ctx->maker, ctx->material);
   const int code = spoolmanGetStreamed(base_url, path.c_str(), SM_FDB_TIMEOUT_MS, readEntries, ctx);
   if (code != 200) logSDf("Filament DB: %s %s -> HTTP %d", ctx->maker, ctx->material, code);
-  if (ctx->full) logSDf("Filament DB: %s %s cut at %d entries", ctx->maker, ctx->material, FDB_ENTRIES_MAX);
+  if (ctx->full) logSDf("Filament DB: %s %s cut at %d entries", ctx->maker, ctx->material, fdbEntryCount());
   return code;
 }
 
@@ -366,8 +366,9 @@ int spoolmanFdbLoadEntries(const char* base_url, const char* maker, const char* 
       return code;
     }
     if (ctx.seen_on_page < SM_FDB_PAGE) break;   // the last page
+    if (page == SM_FDB_PAGES_MAX - 1) fdbNoteEntriesCut();
   }
-  if (ctx.full) logSDf("Filament DB: %s cut at %d entries", words.c_str(), FDB_ENTRIES_MAX);
+  if (ctx.full) logSDf("Filament DB: %s cut at %d entries", words.c_str(), fdbEntryCount());
   return 200;
 }
 

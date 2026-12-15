@@ -31,6 +31,8 @@ static FdbCore*  s_cores   = nullptr;
 static int       s_maker_n = 0;
 static int       s_pair_n  = 0;
 static int       s_entry_n = 0;
+static int       s_entry_cap = 0;      // what s_entries has room for
+static bool      s_entries_cut = false;
 static int       s_core_n  = 0;
 // The backend generation and server under which the server said it has no
 // database. The address counts next to the generation: a BamBuddy that moves
@@ -84,7 +86,8 @@ static void freeIndex() {
 static void freeEntries() {
   heap_caps_free(s_entries);
   s_entries = nullptr;
-  s_entry_n = 0;
+  s_entry_n = s_entry_cap = 0;
+  s_entries_cut = false;
 }
 
 void fdbReleaseEntries() {
@@ -170,11 +173,28 @@ void fdbMarkOwned(const char* maker) {
   if (i >= 0) s_makers[i].owned = true;
 }
 
+// On the job's task: the loop reads the entries only once the load is taken,
+// so the list may move.
+static bool growEntries() {
+  if (s_entry_cap >= FDB_ENTRIES_MAX) return false;
+  const int cap = min(s_entry_cap + FDB_ENTRIES_STEP, FDB_ENTRIES_MAX);
+  void* grown = heap_caps_realloc(s_entries, (size_t)cap * sizeof(FdbEntry), MALLOC_CAP_SPIRAM);
+  if (!grown) { logSDf("Filament DB: no PSRAM for %d entries", cap); return false; }
+  s_entries = (FdbEntry*)grown;
+  s_entry_cap = cap;
+  return true;
+}
+
 bool fdbEntryAdd(const FdbEntry& e) {
-  if (!s_entries || s_entry_n >= FDB_ENTRIES_MAX) return false;
+  // Once cut it stays cut: a loader may offer hundreds more, and each would
+  // ask for the same large block again.
+  if (!s_entries || s_entries_cut) return false;
+  if (s_entry_n >= s_entry_cap && !growEntries()) { s_entries_cut = true; return false; }
   s_entries[s_entry_n++] = e;
   return true;
 }
+
+void fdbNoteEntriesCut() { s_entries_cut = true; }
 
 bool fdbEntryListed(const FdbEntry& e) {
   for (int i = 0; s_entries && i < s_entry_n; i++)
@@ -310,8 +330,9 @@ bool fdbStartIndex() {
 bool fdbStartEntries(const char* maker, const char* material) {
   if (s_state != FDB_IDLE || !maker || !material) return false;
   freeEntries();
-  s_entries = psramArray(s_entries, FDB_ENTRIES_MAX);
+  s_entries = psramArray(s_entries, FDB_ENTRIES_START);
   if (!s_entries) { logSD("Filament DB: no memory for the list"); return false; }
+  s_entry_cap = FDB_ENTRIES_START;
   snprintf(s_maker, sizeof(s_maker), "%s", maker);
   snprintf(s_material, sizeof(s_material), "%s", material);
   return startTask(FDB_JOB_ENTRIES);
@@ -389,6 +410,7 @@ int             fdbMakerCount()      { return s_index_ok ? s_maker_n : 0; }
 const FdbMaker* fdbMaker(int i)      { return (s_index_ok && i >= 0 && i < s_maker_n) ? &s_makers[i] : nullptr; }
 const FdbPair*  fdbPair(int i)       { return (s_index_ok && i >= 0 && i < s_pair_n) ? &s_pairs[i] : nullptr; }
 int             fdbEntryCount()      { return s_entries ? s_entry_n : 0; }
+bool            fdbEntriesCut()      { return s_entries && s_entries_cut; }
 const FdbEntry* fdbEntry(int i)      { return (s_entries && i >= 0 && i < s_entry_n) ? &s_entries[i] : nullptr; }
 
 bool fdbMakerHasPairs(int maker) {

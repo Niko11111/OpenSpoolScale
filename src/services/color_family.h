@@ -23,7 +23,7 @@ enum ColorFamily : uint8_t {
   CF_BLUE,
   CF_PURPLE,
   CF_PINK,
-  CF_BROWN,
+  CF_BROWN,     // with beige, cream and sand
   CF_BLACK,
   CF_GREY,
   CF_WHITE,
