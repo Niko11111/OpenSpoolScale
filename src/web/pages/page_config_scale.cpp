@@ -19,6 +19,8 @@
 #include "hardware/scale_state.h"
 #include "hardware/sd_logger.h"
 #include "services/backend.h"
+#include "services/empty_spool.h"
+#include "services/empty_spool_rules.h"
 #include "services/prefs_store.h"
 #include "services/settings_registry.h"
 #include "services/tag_read_mode.h"
@@ -201,6 +203,18 @@ static void bagRow(String& h, const SettingDesc& s, const char* sub) {
   rowEnd(h, "div");
 }
 
+static void emptyThresholdRow(String& h, const SettingDesc& s, const char* sub) {
+  rowStart(h, "div", "w", s, sub);
+  h += F("<input id='et' type='number' min='0' max='");
+  h += String((int)EMPTY_SPOOL_THRESHOLD_MAX_G);
+  h += F("' step='1' style='width:84px' value='");
+  h += String((int)lroundf(g_empty_spool_threshold_g));
+  h += F("'><span class='hint'>g</span><button class='quiet' id='et-b' type='button' data-ic='ok'>");
+  h += T(STR_W_SAVE);
+  h += F("</button>");
+  rowEnd(h, "div");
+}
+
 // Calibrating needs a weight on the pad; its reset asks at the scale.
 static void deviceRow(String& h, const SettingDesc& s, const char* sub) {
   rowStart(h, "div", nullptr, s, sub);
@@ -229,6 +243,7 @@ static void scaleRow(String& h, const SettingDesc& s) {
     case OPEN_TAG_READ:     foldRow(h, s, sub); return;
     case OPEN_LAST_USED:    lastUsedRow(h, s, sub); return;
     case OPEN_BAG:          bagRow(h, s, sub); return;
+    case OPEN_EMPTY_THRESHOLD: emptyThresholdRow(h, s, sub); return;
     default: break;
   }
   if (s.kind == SET_BOOL) boolRow(h, s, sub);
@@ -276,6 +291,11 @@ void configScaleScript(String& h) {
          "const bb=$('bg-b');if(bb)bb.addEventListener('click',()=>{"
          "post('/api/bag',$('bg').value).then(r=>{if(r.ok&&r.json)$('bg').value=r.json.g;if(r.ok)scRows();"
          "flash('sc-s',r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
+         // The empty threshold is the same shape as the bag: whole grams, and
+         // the scale answers with the grams it kept.
+         "const et=$('et-b');if(et)et.addEventListener('click',()=>{"
+         "post('/api/empty_threshold',$('et').value).then(r=>{if(r.ok&&r.json)$('et').value=r.json.g;if(r.ok)scRows();"
+         "flash('sc-s',r.ok?WS.ok:(r.text||WS.err),!r.ok,4000);});});"
          "})();</script>");
 }
 
@@ -302,6 +322,25 @@ static void postBag(WebServer& srv) {
   if (had_bag != bagInUse()) live_zone_rebuild_pending = true;
   web_settings_refresh_pending = true;
   logSDf("Web: bag weight -> %.0f g", w);
+  srv.send(200, "application/json", String("{\"g\":") + String((int)w) + "}");
+}
+
+// The empty threshold, whole grams below EMPTY_SPOOL_THRESHOLD_MAX_G, as on
+// the device's pad (ui/empty_threshold_screen.cpp). Same whole-body check as
+// the bag: toFloat() would read "abc" as 0 and "nan" as NaN, which passes the
+// bounds.
+static void postEmptyThreshold(WebServer& srv) {
+  const String arg = srv.arg("plain");
+  char* end = nullptr;
+  const float w = roundf(strtof(arg.c_str(), &end));
+  const bool whole = arg.length() > 0 && end && *end == '\0';
+  if (!whole || !isfinite(w) || w < 0.0f || w > EMPTY_SPOOL_THRESHOLD_MAX_G) {
+    srv.send(400, "text/plain", T(STR_BAG_INVALID));
+    return;
+  }
+  emptySpoolThresholdSet(w);
+  web_settings_refresh_pending = true;
+  logSDf("Web: empty threshold -> %.0f g", w);
   srv.send(200, "application/json", String("{\"g\":") + String((int)w) + "}");
 }
 
@@ -349,6 +388,10 @@ void configScaleRoutes(WebServer& srv) {
   srv.on("/api/bag", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
     postBag(srv);
+  });
+  srv.on("/api/empty_threshold", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
+    postEmptyThreshold(srv);
   });
   srv.on("/api/lumode", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;

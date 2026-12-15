@@ -2286,6 +2286,20 @@ enum StringID {
   STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
   STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
   STR_LIST_SHOWN_OF,          // Link/copy list hint: %d rows shown of %d matching spools
+  // Empty spool detection (issue #120): settings, offer and its three answers
+  STR_EMPTY_SPOOL_DETECT,         // setting: switch "detect empty spools"
+  STR_EMPTY_SPOOL_DETECT_SUB,     // ... its subtitle
+  STR_EMPTY_SPOOL_DETECT_INFO,    // ... its help text
+  STR_EMPTY_SPOOL_THRESHOLD,      // setting: the threshold in grams
+  STR_EMPTY_SPOOL_THRESHOLD_CURRENT, // ... its subtitle, the current value
+  STR_EMPTY_SPOOL_THRESHOLD_INFO, // ... its help text
+  STR_EMPTY_SPOOL_THRESHOLD_DESC, // ... the numpad hint
+  STR_EMPTY_SPOOL_TITLE,          // offer: the spool reads empty (measured tare)
+  STR_EMPTY_SPOOL_TITLE_LOOKS,    // offer: the tare is a catalog default
+  STR_EMPTY_SPOOL_SUB,            // offer: the remaining grams
+  STR_EMPTY_SPOOL_YES,            // offer: archive and release the tag
+  STR_EMPTY_SPOOL_ARCHIVE_ONLY,   // offer: archive, keep the tag
+  STR_EMPTY_SPOOL_NO,             // offer: no
   STR_COUNT
 };
 

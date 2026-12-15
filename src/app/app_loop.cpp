@@ -44,6 +44,7 @@
 #include "ui/info_popup.h"
 #include "ui/nfc_reset_popup.h"
 #include "services/auto_weight_state.h"
+#include "services/empty_spool.h"
 #include "services/location_state.h"
 #include "web/web_server.h"
 #include "services/remote_link.h"
@@ -103,6 +104,8 @@
 #include "ui/online_screen.h"
 #include "ui/filaman_options_screen.h"
 #include "ui/bag_screen.h"
+#include "ui/empty_spool_popup.h"
+#include "ui/empty_threshold_screen.h"
 #include "ui/bambuddy_options_screen.h"
 #include "ui/spoolman_options_screen.h"
 #include "ui/tag_companion_screen.h"
@@ -275,6 +278,10 @@ static void autoWeightSettled(float gross) {
     if (backendWriteOk(code)) soundPlay(SND_WEIGHT_OK);
     else if (code != PATCH_WEIGHT_ASKING) soundPlay(SND_WEIGHT_FAIL);
   }
+  // The empty-spool offer, after the weight is written (or found unchanged):
+  // the backend holds the last real reading whether the user archives or not.
+  // A refused write is not offered: the archive would fail the same way.
+  if (unchanged || backendWriteOk(code)) emptySpoolConsider(gross);
   // Remembered either way, so a yes on removal can still open the window;
   // a value that has not gone out (unchanged, or refused) is sent by that yes.
   if (amsAskActive()) amsNoteMeasurement(sm_id, netto, gross, !unchanged && backendWriteOk(code));
@@ -823,6 +830,10 @@ void appLoop() {
     show_bag_pending = false;
     showBagPad();
   }
+  if (show_empty_threshold_pending) {
+    show_empty_threshold_pending = false;
+    showEmptyThresholdPad();
+  }
   if (show_factor_pending) {
     show_factor_pending = false;
     showFactorScreen();
@@ -917,6 +928,13 @@ void appLoop() {
     show_bb_cap_pending = false;
     showBamBuddyCapPopup(bb_cap_measured_g, bb_cap_label_g);
   }
+  // The empty-spool offer, from the write path that noticed it. Built here,
+  // and its answer - the archive and the tag release - runs on the loop too.
+  if (empty_spool_show_pending) {
+    empty_spool_show_pending = false;
+    emptySpoolShow(emptySpoolOfferSpoolId(), emptySpoolOfferGrossG());
+  }
+  emptySpoolHandleActions();
   // Before the drying reminder: Back to it is built in the same pass.
   if (show_climate_pending) {
     const ClimateScreenFrom from = (ClimateScreenFrom)show_climate_pending;

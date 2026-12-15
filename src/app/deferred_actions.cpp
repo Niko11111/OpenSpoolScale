@@ -8,6 +8,7 @@ bool cal_reminder_pending = false;
 bool setup_done_pending   = false;
 bool cal_setup_back_pending = false;
 bool show_bag_pending = false;
+bool show_empty_threshold_pending = false;
 bool show_factor_pending = false;
 bool cal_reset_pending = false;
 bool scale_sub_rebuild_pending = false;
@@ -70,6 +71,10 @@ unsigned long gh_check_wait_since = 0;
 bool  show_bb_cap_pending = false;
 float bb_cap_measured_g   = 0.0f;
 float bb_cap_label_g      = 0.0f;
+
+bool    empty_spool_show_pending    = false;
+uint8_t empty_spool_action_pending  = 0;
+int     empty_spool_action_spool_id = 0;
 
 bool i2c_rescan_pending = false;
 

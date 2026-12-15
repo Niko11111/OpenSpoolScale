@@ -11,6 +11,8 @@
 #include "cal_factor_rules.h"
 #include "auto_weight_state.h"
 #include "drying_config.h"
+#include "empty_spool.h"
+#include "empty_spool_rules.h"
 #include "lang.h"
 #include "list_limits.h"
 #include "device_name.h"
@@ -66,6 +68,14 @@ void loadPrefs() {
   // on the old 50 g default and starts without a bag from 0.8.3 on, which
   // the release notes say.
   bag_weight_g = prefsGetFloat("bag_weight", 0.0f);
+  // The empty-spool threshold, whole grams. A value outside the window is
+  // repaired like the other persisted numbers: a corrupt cell must not turn
+  // every move into a nag or silence the offer for good.
+  g_empty_spool_threshold_g = prefsGetFloat("empty_threshold", EMPTY_SPOOL_THRESHOLD_DEFAULT_G);
+  if (!isfinite(g_empty_spool_threshold_g) ||
+      g_empty_spool_threshold_g < 0.0f ||
+      g_empty_spool_threshold_g > EMPTY_SPOOL_THRESHOLD_MAX_G)
+    g_empty_spool_threshold_g = EMPTY_SPOOL_THRESHOLD_DEFAULT_G;
 
   spool_list_limit = (int)prefsGetUChar("list_limit", SPOOL_LIST_LIMIT_DEFAULT);
   if (spool_list_limit < 5) spool_list_limit = 5;

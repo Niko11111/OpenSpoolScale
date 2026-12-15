@@ -13,6 +13,7 @@
 #include "ui/ble_devices_screen.h"
 #include "ui/bluetooth_screen.h"
 #include "ui/confirm_popup.h"
+#include "ui/empty_spool_popup.h"
 #include "ui/connection_screen.h"
 #include "ui/extra_fields_screen.h"
 #include "ui/factor_screen.h"
@@ -128,6 +129,7 @@ void hideAllOverlays() {
   // under the new screen. The deletes are asynchronous, so this is safe from
   // the callbacks hideAllOverlays() is reached from.
   closeConfirmPopups();
+  emptySpoolClosePopups();
   closeBatteryPopup();
   closeRebootPopup();
   closeNfcResetHint();

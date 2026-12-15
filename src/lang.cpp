@@ -5015,6 +5015,46 @@ const char* const STRINGS[][3] = {
   { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
     "%d of %d spools shown - missing one? Use Spool-ID",
     "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
+  // Empty spool detection (issue #120)
+  { "Leere Spulen erkennen",
+    "Detect empty spools",
+    "Détecter les bobines vides" },  // STR_EMPTY_SPOOL_DETECT
+  { "Fragt nach dem Wiegen, ob eine leere Spule archiviert wird",
+    "After weighing, asks whether an empty spool is archived",
+    "Après la pesée, propose d'archiver une bobine vide" },  // STR_EMPTY_SPOOL_DETECT_SUB
+  { "Nach dem Wiegen erkennt die Waage eine leere Spule (Restgewicht bis zur Schwelle) und fragt, ob sie archiviert und ihr Tag freigegeben werden soll.",
+    "After weighing, the scale notices an empty spool (remaining weight at or below the threshold) and asks whether to archive it and release its tag.",
+    "Après la pesée, la balance détecte une bobine vide (poids restant sous le seuil) et propose de l'archiver et de libérer son tag." },  // STR_EMPTY_SPOOL_DETECT_INFO
+  { "Schwelle",
+    "Threshold",
+    "Seuil" },  // STR_EMPTY_SPOOL_THRESHOLD
+  { "%.0f g",
+    "%.0f g",
+    "%.0f g" },  // STR_EMPTY_SPOOL_THRESHOLD_CURRENT
+  { "Eine Spule gilt als leer, wenn ihr Restgewicht diese Grenze nicht übersteigt. Ein paar Gramm negativ zählen mit: das Leerspulengewicht aus dem Katalog weicht oft 10-20 g vom echten ab.",
+    "A spool counts as empty when its remaining weight is at or below this. A few grams negative count too: the catalog empty spool weight is often 10-20 g off the real one.",
+    "Une bobine est vide quand son poids restant ne dépasse pas ce seuil. Quelques grammes négatifs comptent : le poids à vide du catalogue diffère souvent de 10-20 g." },  // STR_EMPTY_SPOOL_THRESHOLD_INFO
+  { "Restgewicht, bis zu dem eine Spule als leer gilt",
+    "Remaining weight up to which a spool counts as empty",
+    "Poids restant sous lequel une bobine est vide" },  // STR_EMPTY_SPOOL_THRESHOLD_DESC
+  { "Spule ist leer - archivieren und Tag freigeben?",
+    "Spool is empty - archive it and release its tag?",
+    "Bobine vide - archiver et libérer le tag ?" },  // STR_EMPTY_SPOOL_TITLE
+  { "Spule sieht leer aus - archivieren und Tag freigeben?",
+    "Spool looks empty - archive it and release its tag?",
+    "La bobine semble vide - archiver et libérer le tag ?" },  // STR_EMPTY_SPOOL_TITLE_LOOKS
+  { "%.0f g Rest",
+    "%.0f g left",
+    "%.0f g restant" },  // STR_EMPTY_SPOOL_SUB
+  { "Archivieren + Tag freigeben",
+    "Archive + release tag",
+    "Archiver + libérer le tag" },  // STR_EMPTY_SPOOL_YES
+  { "Nur archivieren",
+    "Archive only",
+    "Archiver seulement" },  // STR_EMPTY_SPOOL_ARCHIVE_ONLY
+  { "Nein",
+    "No",
+    "Non" },  // STR_EMPTY_SPOOL_NO
 };
 
 StringID tagWriteResultString(uint8_t code) {

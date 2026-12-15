@@ -13,6 +13,8 @@ extern bool setup_done_pending;
 // back button sits on the screen that goes.
 extern bool cal_setup_back_pending;
 extern bool show_bag_pending;
+// The empty-spool threshold pad, opened from the scale menu's row.
+extern bool show_empty_threshold_pending;
 extern bool show_factor_pending;
 // The calibration reset was confirmed. Deferred like every other write reached
 // from an LVGL callback, and because it rebuilds the screen the button sits on.
@@ -161,6 +163,18 @@ extern unsigned long gh_check_wait_since;
 extern bool  show_bb_cap_pending;
 extern float bb_cap_measured_g;
 extern float bb_cap_label_g;
+
+// The empty-spool offer (services/empty_spool.h) noticed a spool that reads
+// empty after weighing. The popup is built on the loop, never from the write
+// path that noticed it.
+extern bool empty_spool_show_pending;
+// The offer's answer: EMPTY_SPOOL_ACT_RELEASE or EMPTY_SPOOL_ACT_ARCHIVE.
+// Drained from the loop; the spool id is checked when it runs, so a spool
+// swapped meanwhile drops the answer.
+extern uint8_t empty_spool_action_pending;
+extern int     empty_spool_action_spool_id;
+#define EMPTY_SPOOL_ACT_RELEASE 1   // archive and release the tag
+#define EMPTY_SPOOL_ACT_ARCHIVE 2   // archive only, keep the tag
 
 // The diagnosis banner offered a way out and the user took it. Both run from
 // the loop rather than the popup's own callback: one opens a screen, the other

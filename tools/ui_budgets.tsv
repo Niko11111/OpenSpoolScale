@@ -581,3 +581,12 @@ STR_QR_FIX_UPRIGHT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, upright fits
 STR_QR_FIX_FLAT	14	148	WRAP:2	src/ui/print_qr_hint.cpp note, flat fits
 STR_QR_FIX_LARGER	14	148	WRAP:3	src/ui/print_qr_hint.cpp note, nothing fits
 STR_PRN_DONE_NO_QR	20	360	NEVER	src/ui/print_card.cpp result title
+
+# --- empty spool detection (issue #120, empty_spool_popup.cpp) -----------------
+# The offer popup: a 400 px box. The settings switch row is a makeListBtn row
+# with a help circle, so its title has 290 px at f16; the remaining-grams line
+# under the question is a centred caption (f12) with no width, held to the
+# box less the 40 px text pad; the three answers are 376 px buttons at f16.
+STR_EMPTY_SPOOL_DETECT	16	290	NEVER	src/ui/ui_common.cpp makeListBtn row title with help circle (empty_detect row)
+STR_EMPTY_SPOOL_SUB	12	360	NEVER	src/ui/empty_spool_popup.cpp remaining line under the question, box 400 px less the 40 px pad
+STR_EMPTY_SPOOL_ARCHIVE_ONLY	16	368	NEVER	src/ui/empty_spool_popup.cpp 376 px answer button, -8 air

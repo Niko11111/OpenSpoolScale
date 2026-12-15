@@ -12,6 +12,7 @@
 #include "ams_detail_popup.h"
 #include "climate_screen.h"
 #include "confirm_popup.h"
+#include "empty_spool_popup.h"
 #include "info_popup.h"
 #include "second_tag_popup.h"
 #include "spool_flow.h"
@@ -47,7 +48,8 @@ bool uiModalWaiting() {
       || isSecondTagPopupOpen()
       || isSpoolFlowTagMoveOpen()
       || isAmsAssignPopupOpen()
-      || isAmsDetailPopupOpen();
+      || isAmsDetailPopupOpen()
+      || isEmptySpoolPopupOpen();
 }
 
 // The hue a swatch is drawn in: its own, or glass for a filament that names
@@ -618,6 +620,7 @@ static void openFromRow(SettingScreen opens) {
     case OPEN_TAG_READ:        show_tagread_pending         = true; break;
     case OPEN_LAST_USED:       show_lastused_pending        = true; break;
     case OPEN_BAG:             show_bag_pending             = true; break;
+    case OPEN_EMPTY_THRESHOLD: show_empty_threshold_pending = true; break;
     case OPEN_CALIBRATE:       show_factor_pending          = true; break;
     // Asks first; the reset itself runs on the loop (cal_reset_pending).
     case OPEN_CAL_RESET: {

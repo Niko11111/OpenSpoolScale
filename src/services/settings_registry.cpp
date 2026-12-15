@@ -19,6 +19,7 @@
 #include "services/backend.h"
 #include "services/backend_profiles.h"
 #include "services/drying_config.h"
+#include "services/empty_spool.h"
 #include "services/prefs_store.h"
 #include "services/tag_field.h"
 #include "services/user_options.h"
@@ -147,6 +148,13 @@ static const char* bagSub() {
   static char buf[32];
   if (bagInUse()) snprintf(buf, sizeof(buf), T(STR_BAG_CURRENT), bag_weight_g);
   else            snprintf(buf, sizeof(buf), "%s", T(STR_BAG_OFF_SUB));
+  return buf;
+}
+
+// The grams below which a spool counts as empty, as the current value.
+static const char* emptyThresholdSub() {
+  static char buf[32];
+  snprintf(buf, sizeof(buf), T(STR_EMPTY_SPOOL_THRESHOLD_CURRENT), g_empty_spool_threshold_g);
   return buf;
 }
 
@@ -382,6 +390,22 @@ const SettingDesc SETTINGS[] = {
     STR_BTN_BAGWEIGHT, 0, 0, LV_SYMBOL_DRIVE,
     0, 0, nullptr,
     appliesScale, bagSub, nullptr, OPEN_BAG, nullptr, false,
+    false, SEC_SCALE },
+
+  // Detecting an empty spool and offering to archive it (issue #120). The
+  // switch turns the offer on; the threshold is the grams below which a spool
+  // counts as empty. Both need a load cell: the reading is the gross weight
+  // minus the empty spool weight.
+  { "empty_detect", SET_BOOL, SC_ALL, &g_empty_spool_detect,
+    STR_EMPTY_SPOOL_DETECT, STR_EMPTY_SPOOL_DETECT_SUB, STR_EMPTY_SPOOL_DETECT_INFO, LV_SYMBOL_TRASH,
+    1, 0, nullptr,
+    appliesScale, nullptr, nullptr, OPEN_NONE, nullptr, false,
+    false, SEC_SCALE },
+
+  { "empty_threshold", SET_SUBMENU, SC_ALL, nullptr,
+    STR_EMPTY_SPOOL_THRESHOLD, 0, STR_EMPTY_SPOOL_THRESHOLD_INFO, LV_SYMBOL_SETTINGS,
+    0, 0, nullptr,
+    appliesScale, emptyThresholdSub, nullptr, OPEN_EMPTY_THRESHOLD, nullptr, false,
     false, SEC_SCALE },
 
   // Sending the weight on its own. Also a switch in the weight popup, where
