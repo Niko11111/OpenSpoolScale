@@ -107,13 +107,13 @@ constexpr uint8_t  MFC_DATA_BLOCKS    = 3;      // the trailer is not read
 constexpr uint8_t  CMD_READ           = 0x30;   // MIFARE and NTAG READ
 constexpr uint8_t  NTAG_PAGE_BYTES    = 4;
 constexpr uint8_t  NTAG_READ_BYTES    = 16;     // READ returns four pages
-constexpr uint8_t  ISO15693_FLAGS     = 0x02;   // high data rate, not addressed
 constexpr uint8_t  ISO15693_READ_SINGLE = 0x20;
 constexpr uint8_t  ISO15693_READ_MULTIPLE = 0x23;   // first block, count - 1
 constexpr uint8_t  ISO15693_WRITE_SINGLE = 0x21;    // block, then its 4 bytes
 // High data rate, addressed: the 8 UID bytes follow the command, and only that
 // tag answers.
 constexpr uint8_t  ISO15693_FLAGS_ADDRESSED = 0x22;
+constexpr uint8_t  ISO15693_ADDRESSED_HEAD = 2 + ISO15693_UID_BYTES;   // flags, command, UID
 constexpr uint8_t  ISO15693_CC_BLOCK  = 0;       // the capability container
 constexpr uint8_t  ISO15693_ERROR_FLAG = 0x01;   // response flags: an error code follows
 // Blocks per READ MULTIPLE: 32 bytes, far below the 255-byte NCI payload and
@@ -874,14 +874,29 @@ static bool vicinityRead(const uint8_t* cmd, uint8_t len, size_t want, uint8_t* 
   return true;
 }
 
+// The start of a command only the selected tag answers: flags, command, UID
+// as received (LSB first). Unaddressed, every tag in the field answers, and
+// with an OpenPrintTag on each side of a spool the data of one came back
+// under the UID of the other (16.12.2026).
+static void addressVicinity(uint8_t* cmd, uint8_t command) {
+  cmd[0] = ISO15693_FLAGS_ADDRESSED;
+  cmd[1] = command;
+  memcpy(cmd + 2, s_target.uid, ISO15693_UID_BYTES);
+}
+
 bool pn7160ReadVicinityBlock(uint8_t block, uint8_t data[4]) {
-  const uint8_t cmd[] = {ISO15693_FLAGS, ISO15693_READ_SINGLE, block};
+  uint8_t cmd[ISO15693_ADDRESSED_HEAD + 1];
+  addressVicinity(cmd, ISO15693_READ_SINGLE);
+  cmd[ISO15693_ADDRESSED_HEAD] = block;
   return vicinityRead(cmd, sizeof(cmd), ISO15693_BLOCK_BYTES, data);
 }
 
 // READ MULTIPLE BLOCKS for count (1..ISO15693_CHUNK_BLOCKS) blocks from first.
 static bool readVicinityChunk(uint8_t first, uint8_t count, uint8_t* out) {
-  const uint8_t cmd[] = {ISO15693_FLAGS, ISO15693_READ_MULTIPLE, first, (uint8_t)(count - 1)};
+  uint8_t cmd[ISO15693_ADDRESSED_HEAD + 2];
+  addressVicinity(cmd, ISO15693_READ_MULTIPLE);
+  cmd[ISO15693_ADDRESSED_HEAD] = first;
+  cmd[ISO15693_ADDRESSED_HEAD + 1] = (uint8_t)(count - 1);
   return vicinityRead(cmd, sizeof(cmd), (size_t)count * ISO15693_BLOCK_BYTES, out);
 }
 
