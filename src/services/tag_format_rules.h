@@ -15,12 +15,13 @@ constexpr size_t TAG_HEX_LEN_4_BYTE    = 8;
 constexpr size_t TAG_HEX_LEN_8_BYTE    = 16;
 
 // hex_len: length of the normalised id the link is made with.
-// creality: that id is the tag on the reader, and it read as a Creality tag.
+// creality: that id is the tag on the reader, and the last decoded tag was a
+// Creality one. It counts for a 4 byte UID only, which every Creality tag has:
+// an NTAG does not overwrite the decoder field the scan before it left.
 inline const char* tagFormatFor(size_t hex_len, bool creality) {
   if (hex_len == TAG_HEX_LEN_TRAY_UUID) return "bambu";
   if (hex_len == TAG_HEX_LEN_8_BYTE) return "openprinttag";
-  if (creality) return "creality";
-  if (hex_len == TAG_HEX_LEN_4_BYTE) return "mifare";
+  if (hex_len == TAG_HEX_LEN_4_BYTE) return creality ? "creality" : "mifare";
   return "ntag";
 }
 

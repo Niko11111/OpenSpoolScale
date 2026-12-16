@@ -25,6 +25,9 @@ int main() {
   // This was "ntag" before 15.11.2026.
   assert(is(tagFormatFor(8, true), "creality"));
   assert(is(tagFormatFor(8, false), "mifare"));
+  // An NTAG read after a Creality tag: the decoder field still names Creality
+  // (two Anycubic tags filed as "creality", 16.12.2026).
+  assert(is(tagFormatFor(14, true), "ntag"));
 
   // An 8 byte UID is an ISO 15693 tag (PN7160): OpenPrintTag.
   assert(is(tagFormatFor(16, false), "openprinttag"));
