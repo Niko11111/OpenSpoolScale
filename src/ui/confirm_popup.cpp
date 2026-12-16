@@ -16,7 +16,7 @@
 #include "services/auto_weight_state.h"
 #include "services/prefs_store.h"
 #include "services/spoolman_actions.h"
-#include "services/tag_tiger.h"
+#include "services/tag_create_ntag.h"
 #include "services/tag_write.h"
 #include "dried_action.h"
 #include "more_info_screen.h"
@@ -179,7 +179,7 @@ static void askFreeTag() {
   if (smBoundUidCount() == 0 && !tag_present) return;
   s_free_tag_spool_id = sm_id;
   char msg[224];
-  const bool erase = tagIsWritableNtag() && tagCachedHasRecord() && !tagOnReaderIsMakersTiger();
+  const bool erase = tagIsWritableNtag() && tagCachedHasRecord() && !tagOnReaderIsMakers();
   snprintf(s_free_tag_uid, sizeof(s_free_tag_uid), "%s", erase ? tagCachedUid() : "");
   snprintf(msg, sizeof(msg), erase ? "%s\n\n%s" : "%s", T(STR_FREE_TAG_ASK),
            T(STR_FREE_TAG_ERASE_LINE));

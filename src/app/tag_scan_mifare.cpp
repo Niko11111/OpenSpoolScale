@@ -484,10 +484,10 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
       !isSpoolFlowLinkEntryOpen() && !isSpoolFlowIdInputOpen() &&
       !isSecondTagPopupOpen() && strcmp(tagWriteState(), "pending") != 0) {
     snprintf(cfs_checked_uid, sizeof(cfs_checked_uid), "%s", uid_str);
-    bool own = false, differs = false, serial_only = false;
-    if (tagCrealityCheck(sm_id, uid_str, &own, &differs, &serial_only) && differs) {
-      if (own)              showTagWriteAskPopupFmt(sm_id, TAG_FMT_CREALITY, 1);
-      else if (serial_only) showTagWriteAskPopupFmt(sm_id, TAG_FMT_CREALITY, 3);
+    CrealityCheck check;
+    if (tagCrealityCheck(sm_id, uid_str, &check) && check.differs) {
+      if (check.own)              showTagWriteAskPopupFmt(sm_id, TAG_FMT_CREALITY, 1);
+      else if (check.serial_only) showTagWriteAskPopupFmt(sm_id, TAG_FMT_CREALITY, 3);
     }
   }
 }

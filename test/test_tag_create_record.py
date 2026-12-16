@@ -69,6 +69,38 @@ int main() {
   assert(!tagRecordIsOwn(ace("AC", "PLA", "SM12A")));
   assert(!tagRecordIsOwn(ace("AC", "PLA", "SM")));
 
+  // A maker's record is never offered for an erase, and for a rewrite only when
+  // it differs: the original Anycubic tag of 16.12.2026 and eSun's. The scale's own, a blank tag and
+  // one that cannot be read are not a maker's.
+  assert(tagRecordIsMakers(ace("AC", "PLA", "HPL18-107")));
+  assert(tagRecordIsMakers(ace("AC", "PLA", "")));
+  assert(tagRecordIsMakers(openspool("eSun", "PLA+", 0)));
+  assert(!tagRecordIsMakers(own));
+  assert(!tagRecordIsMakers(openspool("eSun", "PLA", 12)));
+  const char* const no_maker[] = {"blank", "unknown", ""};
+  for (const char* fmt : no_maker) {
+    TagRecord none = ace("", "", "");
+    none.fmt = fmt;
+    assert(!tagRecordIsMakers(none));
+  }
+
+  // An original Elegoo tag by its link, pages 4 to 8 (log of 16.12.2026 and
+  // the dump in issue #50). Another link, and a blank tag, are not one.
+  uint8_t head[TAG_ELEGOO_HEAD_BYTES] = {
+    0x01, 0x03, 0xA0, 0x0C, 0x34, 0x03, 0x0F, 0xD1, 0x01, 0x0B, 0x55, 0x02,
+    0x65, 0x6C, 0x65, 0x67, 0x6F, 0x6F, 0x2E, 0x63 };
+  assert(tagPagesAreElegoo(head));
+  head[12] = 'a';
+  assert(!tagPagesAreElegoo(head));
+  const uint8_t blank[TAG_ELEGOO_HEAD_BYTES] = { 0x01, 0x03, 0xA0, 0x0C, 0x34 };
+  assert(!tagPagesAreElegoo(blank));
+
+  // What the comparison with the spool asks: "AC" is Anycubic, not eSun.
+  char maker[TAG_RECORD_BRAND_MAX + 1];
+  tagCreateMakerName("AC", maker, sizeof(maker));
+  assert(tagCreateVendorIs("Anycubic", maker));
+  assert(!tagCreateVendorIs("eSun", maker));
+
   // A record without a material names nothing to create.
   assert(!tagCreateFromRecord(ace("AC", "", "AHYGKP-101"), &in));
 

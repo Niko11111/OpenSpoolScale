@@ -1372,16 +1372,18 @@ static void armLinkFollowUps(int spool_id, bool is_bambu) {
   //    than by tag type, so a tag reporting its size honestly decides for
   //    itself. A tag that reports nothing at all (0) is not ruled out - the
   //    write says what happened either way.
-  //  - it is no maker's TigerTag: linking it needed no write, and writing
-  //    would cost its signature (tag_tiger.h).
+  //  - it is no original that is never offered (tagOnReaderNeverOffered()).
+  //    Any other maker's record is compared with the spool first and asked
+  //    about only where the two differ: right after a spool was made from the
+  //    tag there is nothing to write, on a refilled spool there is.
   if (g_tagwrite_mode != TAGWRITE_OFF && !is_bambu && tagIsWritableNtag() &&
-      !tagOnReaderIsMakersTiger()) {
+      !tagOnReaderNeverOffered()) {
     const uint16_t have = tagCachedBytes();
     const bool fits = tagFormatFitsBytes(g_tagwrite_fmt, have);
     if (fits) {
       tagwrite_after_link_id  = spool_id;
       tagwrite_after_link_fmt = g_tagwrite_fmt;
-      tagwrite_after_link_check = false;
+      tagwrite_after_link_check = tagOnReaderIsMakers();
     }
     else logSDf("Tag write: not asking, %u bytes on the tag is too small for %s",
                 (unsigned)have, tagFormatLabel(g_tagwrite_fmt));
@@ -3831,11 +3833,20 @@ void handleSpoolFlowDeferredActions() {
     // A CFS write is always asked: it changes the tag's keys for good.
     if (tagwrite_after_link_fmt == TAG_FMT_CREALITY && tagwrite_after_link_check) {
       tagwrite_after_link_check = false;
-      bool own = false, differs = false, serial_only = false;
-      if (tagCrealityCheck(id, g_tag.uid_str, &own, &differs, &serial_only) && differs)
-        showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, own ? 1 : (serial_only ? 3 : 2));
+      CrealityCheck check;
+      if (tagCrealityCheck(id, g_tag.uid_str, &check) && check.differs) {
+        if (check.own)                 showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, 1);
+        else if (check.serial_only)    showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, 3);
+        // An original is only offered for an overwrite on a refilled spool.
+        else if (check.other_filament) showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, 2);
+        else logSDf("Tag: the Creality tag agrees with spool %d, not asking", id);
+      }
     }
     else if (tagwrite_after_link_fmt == TAG_FMT_CREALITY)  showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY);
+    else if (tagwrite_after_link_check) {
+      tagwrite_after_link_check = false;
+      askMakersTagIfDiffers(id);
+    }
     else if (g_tagwrite_mode != TAGWRITE_ALWAYS)      showTagWriteAskPopup(id);
     // "Always" is about the scale's own records: a maker's is asked about,
     // its question says the old content is lost.

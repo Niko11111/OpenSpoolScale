@@ -36,7 +36,19 @@ struct TagRecord {
 // followed by digits (buildAce()), an OpenSpool or FilaMan record with a
 // spool id. Such a tag belongs to that spool, also when it was unlinked.
 bool tagRecordIsOwn(const TagRecord& r);
-// The spool such a record was written for: the digits behind "SM", or the
+// Whether a maker wrote this record: an ACE or OpenSpool one the scale did not
+// write. An OpenSpool record a phone app wrote without a spool id looks the
+// same and counts as a maker's.
+bool tagRecordIsMakers(const TagRecord& r);
+// Pages 4 to 8 of an NTAG, as tagPagesAreElegoo() takes them.
+#define TAG_ELEGOO_HEAD_BYTES  20
+// Whether these pages start an original Elegoo tag: a link to www.elegoo.com
+// for the phone, in front of the filament data on page 16 and up, which the
+// scale does not read yet (issue #50). A sticker with any other link, or with
+// a shorter piece of this one, is not one.
+bool tagPagesAreElegoo(const uint8_t head[TAG_ELEGOO_HEAD_BYTES]);
+
+// The spool a record of the scale's own was written for: the digits behind "SM", or the
 // spool id. 0 for a record that is not the scale's own, or names no id.
 int tagRecordOwnSpoolId(const TagRecord& r);
 

@@ -28,6 +28,18 @@ struct TagOwnSpool {
 // without a spool id. Loop task only.
 bool tagOwnSpoolOnReader(TagOwnSpool* out);
 
+// The NTAG on the reader is a maker's original the scale never offers to write
+// on its own: a TigerTag, whose signature is lost with a write, and an Elegoo
+// tag, whose filament the scale cannot read and so cannot compare with the
+// spool (issue #50). By hand both stay possible. Loop task only.
+bool tagOnReaderNeverOffered();
+
+// The NTAG on the reader carries a maker's own record: one of the above, or an
+// ACE or OpenSpool one the scale did not write. Nobody can restore it, so the
+// scale offers no erase of it, and a rewrite only where it names another
+// filament than the spool does, as on a refilled spool. Loop task only.
+bool tagOnReaderIsMakers();
+
 // Whether writing the NTAG on the reader would cost a record the scale did not
 // write: a maker's (ACE, eSun's OpenSpool), one it cannot read, or one not
 // read yet, or no UID at hand. "Always write" asks then all the same (Nikolai,

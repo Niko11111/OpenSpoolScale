@@ -61,11 +61,10 @@ bool cfsReaderShowsBlank() {
 
 uint8_t cfsAskFor(int spool_id, const char* uid_str, const char* shown_fmt) {
   const bool is_creality = shown_fmt && !strcmp(shown_fmt, "Creality");
-  bool checked = false, own = false, differs = false, serial_only = false;
-  if (is_creality)
-    checked = tagCrealityCheck(spool_id, uid_str, &own, &differs, &serial_only);
+  CrealityCheck check = {};
+  const bool checked = is_creality && tagCrealityCheck(spool_id, uid_str, &check);
   const bool held = !is_creality && cfsHeldData(uid_str);
-  return cfsAskVariant(is_creality, checked, own, serial_only, held);
+  return cfsAskVariant(is_creality, checked, check.own, check.serial_only, held);
 }
 
 bool cfsHeldText(const char* uid_str, char* out, size_t out_size) {

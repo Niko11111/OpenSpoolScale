@@ -9,6 +9,7 @@
 #include "lang.h"
 #include "services/cfs_offer.h"
 #include "services/mifare_write.h"
+#include "services/tag_create_ntag.h"
 #include "services/tag_pending.h"
 #include "services/tag_tiger.h"
 #include "services/tag_write.h"
@@ -102,8 +103,10 @@ static char     s_mism_tag_line[56] = "";
 static char     s_mism_srv_line[56] = "";
 static bool     s_mism_tag_has_color = false, s_mism_srv_has_color = false;
 static uint32_t s_mism_tag_rgb = 0,           s_mism_srv_rgb = 0;
+static bool     s_mism_makers = false;         // the tag's side is a maker's original
 
 #define MISM_SWATCH_PX  18
+#define MISM_LOSS_Y     155   // between the second row and the buttons
 
 // One line of the comparison: who says it, the swatch when that side has a
 // colour, and the words. A flex row, so the three stay centred as a group
@@ -140,6 +143,15 @@ static void mismatchRow(lv_obj_t *box, int y, StringID caption, const char *text
   lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_16, 0);
 }
 
+// Under the two rows of a maker's tag: a yes costs the original.
+static void mismatchLossLine(lv_obj_t *box) {
+  lv_obj_t *l = lv_label_create(box);
+  lv_label_set_text(l, T(STR_TW_MISM_LOSS));
+  lv_obj_set_style_text_color(l, lv_color_hex(UI_COL_WARN), 0);
+  lv_obj_set_style_text_font(l, &lv_font_montserrat_ext_16, 0);
+  lv_obj_align(l, LV_ALIGN_TOP_MID, 0, MISM_LOSS_Y);
+}
+
 // Set while a write is on its way, so the result is picked up once.
 static bool s_watching = false;
 
@@ -150,9 +162,9 @@ bool isTagWritePopupOpen() { return scr_tag_write != nullptr; }
 static bool cfsRecordOnReader() { return cfsErasableOnReader(); }
 
 // What an erase may touch: an NTAG with a record of ours, or a CFS record.
-// Never a maker's TigerTag, whose signature an erase would destroy.
+// Never a maker's record (tag_create_ntag.h), which nobody can restore.
 static bool eraseWorthAsking() {
-  return (tagIsWritableNtag() && tagCachedHasRecord() && !tagOnReaderIsMakersTiger()) ||
+  return (tagIsWritableNtag() && tagCachedHasRecord() && !tagOnReaderIsMakers()) ||
          cfsRecordOnReader();
 }
 
@@ -250,6 +262,7 @@ static void buildAsk(StringID title, StringID hint, StringID yes, StringID no) {
     // server's, each with its colour where it has one.
     mismatchRow(box, 98,  STR_TW_MISM_TAG,    s_mism_tag_line, s_mism_tag_has_color, s_mism_tag_rgb);
     mismatchRow(box, 126, STR_TW_MISM_SERVER, s_mism_srv_line, s_mism_srv_has_color, s_mism_srv_rgb);
+    if (s_mism_makers) mismatchLossLine(box);
   } else {
     lv_obj_t *lbl_hint = lv_label_create(box);
     { char hb[192];
@@ -433,34 +446,11 @@ static void mismatchSettle(const char* uid, int spool_id) {
   mismatch_ask_pending = false;
 }
 
-void tagMismatchTick() {
-  if (!g_tagmismatch_ask) return;
-  // Not while a write runs: it compares against what the tag held before.
-  if (s_watching || strcmp(tagWriteState(), "pending") == 0) return;
-  if (!wifi_ok || !tag_present || !sm_found || sm_id <= 0) return;
-  if (!tagIsWritableNtag() || !tagCachedHasRecord()) return;
-  // A maker's TigerTag differs from the spool by design; rewriting it would
-  // cost its signature (tag_tiger.h).
-  if (tagOnReaderIsMakersTiger()) return;
-  if (scr_tag_write || erase_ask_pending || mismatch_ask_pending) return;
-  // Not over somebody else's question, and not while a list is being worked
-  // through: this one can wait, all of those were asked for.
-  //
-  // The second tag question is in that list for a further reason: it is
-  // waiting for a tag to change, and this popup goes up precisely because one
-  // did. Both at once would ask about the same tag twice.
-  if (isConfirmPopupOpen() || isSpoolFlowIdInputOpen() ||
-      isSpoolFlowLinkEntryOpen() || isSecondTagPopupOpen())
-    return;
-
-  if (s_mism_asked_id == sm_id && strcmp(s_mism_asked_uid, g_tag.uid_str) == 0) return;
-  // Before the request, not after: the comparison costs a GET, and a pair that
-  // turns out to agree must not pay for it again on the very next pass.
-  snprintf(s_mism_asked_uid, sizeof(s_mism_asked_uid), "%s", g_tag.uid_str);
-  s_mism_asked_id = sm_id;
-
+// Compares the tag with the spool and keeps both sides for the question. False
+// when they agree. Fetches the spool, so loop task only.
+static bool mismatchTake(int spool_id) {
   TagInfo want;
-  if (!tagDiffersFromSpool(sm_id, (TagFormat)g_tagwrite_fmt, &want)) return;
+  if (!tagDiffersFromSpool(spool_id, (TagFormat)g_tagwrite_fmt, &want)) return false;
 
   const TagInfo *have = tagCachedInfo();
   char have_col[10] = "", want_col[10] = "";
@@ -479,8 +469,51 @@ void tagMismatchTick() {
   s_mism_srv_has_color = want.has_color;
   s_mism_tag_rgb = ((uint32_t)have->r << 16) | ((uint32_t)have->g << 8) | have->b;
   s_mism_srv_rgb = ((uint32_t)want.r  << 16) | ((uint32_t)want.g  << 8) | want.b;
+  s_mism_makers = tagOnReaderIsMakers();
+  s_spool_id = spool_id;
+  return true;
+}
 
-  s_spool_id = sm_id;
+void askMakersTagIfDiffers(int spool_id) {
+  if (scr_tag_write || spool_id <= 0) return;
+  if (!tagOnReaderIsMakers()) {
+    logSD("Tag: the maker's tag left before it was compared, not asking");
+    return;
+  }
+  // The question is settled either way: tagMismatchTick() would ask it again.
+  mismatchSettle(g_tag.uid_str, spool_id);
+  if (mismatchTake(spool_id)) showTagMismatchPopup();
+  else logSDf("Tag: the maker's record agrees with spool %d, not asking", spool_id);
+}
+
+void tagMismatchTick() {
+  if (!g_tagmismatch_ask) return;
+  // Not while a write runs: it compares against what the tag held before.
+  if (s_watching || strcmp(tagWriteState(), "pending") == 0) return;
+  if (!wifi_ok || !tag_present || !sm_found || sm_id <= 0) return;
+  if (!tagIsWritableNtag() || !tagCachedHasRecord()) return;
+  if (tagOnReaderNeverOffered()) return;
+  if (scr_tag_write || erase_ask_pending || mismatch_ask_pending) return;
+  // Not over somebody else's question, and not while a list is being worked
+  // through: this one can wait, all of those were asked for.
+  //
+  // The second tag question is in that list for a further reason: it is
+  // waiting for a tag to change, and this popup goes up precisely because one
+  // did. Both at once would ask about the same tag twice.
+  if (isConfirmPopupOpen() || isSpoolFlowIdInputOpen() ||
+      isSpoolFlowLinkEntryOpen() || isSecondTagPopupOpen())
+    return;
+
+  if (s_mism_asked_id == sm_id && strcmp(s_mism_asked_uid, g_tag.uid_str) == 0) return;
+  // Before the request, not after: the comparison costs a GET, and a pair that
+  // turns out to agree must not pay for it again on the very next pass.
+  snprintf(s_mism_asked_uid, sizeof(s_mism_asked_uid), "%s", g_tag.uid_str);
+  s_mism_asked_id = sm_id;
+
+  // An original Anycubic tag holds 144 bytes: no question that could only end
+  // in "does not fit".
+  if (!tagFormatFitsBytes(g_tagwrite_fmt, tagCachedBytes())) return;
+  if (!mismatchTake(sm_id)) return;
   mismatch_ask_pending = true;
   logSDf("Tag: spool %d disagrees with the tag, asking", sm_id);
 }

@@ -5,6 +5,7 @@
 
 #include "../app/app_state.h"
 #include "tag_create_record.h"
+#include "tag_tiger.h"
 #include "tag_write.h"
 
 // The record in the cache is the one of the tag on the reader: the cache
@@ -48,6 +49,16 @@ bool tagCreateInputFromNtag(TagCreateInput* in) {
     tagCreateAddColor(in, rgb);
   }
   return true;
+}
+
+bool tagOnReaderNeverOffered() {
+  return tagOnReaderIsMakersTiger() || (tag_present && recordOnReader() && tagCachedIsElegoo());
+}
+
+bool tagOnReaderIsMakers() {
+  if (tagOnReaderNeverOffered()) return true;
+  const TagInfo* ti = recordOnReader();
+  return tag_present && ti && tagRecordIsMakers(recordOf(ti));
 }
 
 bool tagOnReaderHoldsForeign() {

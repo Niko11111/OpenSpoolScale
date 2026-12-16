@@ -99,8 +99,17 @@ bool tagFormatIsMifare(uint8_t fmt);
 // serial_only: a foreign tag that describes the same filament and lacks only
 // the spool id in its serial - an original Creality tag on a spool that is
 // now in Spoolman. CFSync needs the id there to link the CFS slot.
-bool tagCrealityCheck(int spool_id, const char* uid_str, bool* own, bool* differs,
-                      bool* serial_only = nullptr);
+// other_filament: material, maker or colour are not the spool's, by the rule
+// every tag is compared by (services/filament_compare.h). differs goes by the
+// record as it would be written, and a spool named without the product
+// ("Hyper 9E007E") gets another filament code there than its own tag has.
+struct CrealityCheck {
+  bool own;
+  bool differs;
+  bool serial_only;
+  bool other_filament;
+};
+bool tagCrealityCheck(int spool_id, const char* uid_str, CrealityCheck* out);
 
 // Parks a request. The write itself runs in tagWriteTick(): the NFC bus
 // belongs to the main poll, and a handler that wrote from inside its request
@@ -247,8 +256,7 @@ size_t      tagNdefSizeFor(size_t json_len);
 // record built from the backend, and an ACE tag holds no more than 16. Longer
 // on one side only would call every long vendor a mismatch. material holds a
 // Snapmaker name in full ("PETG-CF Full Spectrum"); the comparison still cuts
-// it to TAG_COMPARE_TEXT_MAX.
-#define TAG_COMPARE_TEXT_MAX  16
+// it to FILAMENT_MATERIAL_MAX (services/filament_compare.h).
 struct TagInfo {
   char     fmt[16];        // ACE, OpenSpool, TigerTag, blank, unknown; Bambu,
                            // Snapmaker, unsupported for a MIFARE tag; OpenPrintTag
@@ -315,6 +323,10 @@ void tagReadInfoNow();
 // can write, and the FilaMan scan answers a Bambu tag from g_tag instead.
 bool tagCachedHasRecord();
 
+// True when the cached read is an original Elegoo tag, which is cached as
+// "unknown": recognised by its link, its filament data is not read (issue #50).
+bool tagCachedIsElegoo();
+
 // Whether the record on the tag disagrees with the spool it is bound to.
 // want receives what that spool would put on a tag right now, so the caller can
 // show both sides. Fetches the spool, so loop task only, never a callback.
@@ -324,7 +336,8 @@ bool tagCachedHasRecord();
 //  - material by family, PLA against PLA - the scale writes the family and
 //    other writers put "PLA Basic" there, which is the same filament
 //  - brand only when the spool names a vendor; buildAce() falls back to
-//    "Generic", which is an absent vendor rather than a different one
+//    "Generic", which is an absent vendor rather than a different one. A
+//    maker's short name is the maker: "AC" on a tag agrees with "Anycubic"
 //  - colour only when the spool carries one, over the same distance threshold
 //    the link flow uses. A spool with no colour reads as black here and is
 //    left alone, so a real black-against-red difference goes unreported - the

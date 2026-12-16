@@ -16,7 +16,6 @@
 #include "bambu/bambu_catalog.h"
 #include "bambu/bambu_scan.h"
 #include "bambu/bambu_tag.h"
-#include "bambu/material_match.h"
 #include "creality/creality_tag.h"
 #include "creality/creality_write.h"
 #include "openprinttag/opt_scan.h"
@@ -24,8 +23,9 @@
 #include "snapmaker/snapmaker_tag.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
-#include "services/material_family.h"
+#include "services/filament_compare.h"
 #include "services/spool_color.h"
+#include "services/tag_create_record.h"
 #include "services/tag_field.h"
 #include "services/tag_uid.h"
 #include "services/tag_write_internal.h"
@@ -43,6 +43,7 @@ static char      cached_raw[512] = "";
 static TagInfo   cached_info;
 static uint16_t  cached_bytes = 0;
 static bool      cache_dirty = false;
+static bool      cached_elegoo = false;
 
 const char* tagCachedUid()     { return cached_uid; }
 const char* tagCachedKind()    { return cached_kind; }
@@ -65,6 +66,8 @@ bool tagCachedHasRecord() {
          cached_info.fmt[0] && strcmp(cached_info.fmt, "blank") != 0 &&
          strcmp(cached_info.fmt, "unknown") != 0;
 }
+
+bool tagCachedIsElegoo() { return cached_kindcode == TAG_KIND_NTAG && cached_elegoo; }
 
 void tagw::tagCacheMarkDirty() { cache_dirty = true; }
 
@@ -224,6 +227,7 @@ static void aceRawJson(const AceFields &f) {
 // false when a page read came back short: the caller must not cache that.
 static bool tagDescribe(char *out, size_t out_len, TagInfo *ti) {
   out[0] = 0;
+  cached_elegoo = false;
   if (ti) memset(ti, 0, sizeof(*ti));
   uint8_t p4[4] = {0};
   if (!nfcReadNtagPage(4, p4)) return false;
@@ -261,6 +265,11 @@ static bool tagDescribe(char *out, size_t out_len, TagInfo *ti) {
   if (!readPages(5, 4, d)) return false;
   bool blank = true;
   for (size_t i = 0; i < sizeof(d); i++) if (d[i]) { blank = false; break; }
+  uint8_t head[TAG_ELEGOO_HEAD_BYTES];
+  static_assert(sizeof(head) == sizeof(p4) + sizeof(d), "pages 4 to 8");
+  memcpy(head, p4, sizeof(p4));
+  memcpy(head + sizeof(p4), d, sizeof(d));
+  cached_elegoo = tagPagesAreElegoo(head);
   snprintf(out, out_len, "%s", blank ? "blank" : "unrecognised data");
   if (ti) snprintf(ti->fmt, sizeof(ti->fmt), "%s", blank ? "blank" : "unknown");
   if (blank) {
@@ -271,9 +280,9 @@ static bool tagDescribe(char *out, size_t out_len, TagInfo *ti) {
     // Already read for the blank check above; a failed READ returned there.
     const uint8_t *p5 = d, *p6 = d + NTAG_BYTES_PER_PAGE, *p7 = d + 2 * NTAG_BYTES_PER_PAGE;
     snprintf(cached_raw, sizeof(cached_raw),
-      "{\"format\":\"NTAG\",\"uid\":\"%s\",\"state\":\"unrecognised data\","
+      "{\"format\":\"NTAG\",\"uid\":\"%s\",\"state\":\"unrecognised data\",%s"
       "\"p4_p7_hex\":\"%02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X\"}",
-      g_tag.uid_str,
+      g_tag.uid_str, cached_elegoo ? "\"maker\":\"Elegoo\"," : "",
       p4[0], p4[1], p4[2], p4[3],
       p5[0], p5[1], p5[2], p5[3],
       p6[0], p6[1], p6[2], p6[3],
@@ -424,10 +433,6 @@ bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
   return true;
 }
 
-// The threshold the link flow and the remote link popup already judge a colour
-// pair by, so the same two spools are called a mismatch everywhere.
-#define TAG_MISMATCH_COLOR_DIST  120
-
 bool tagDiffersFromSpool(int spool_id, TagFormat fmt, TagInfo *want) {
   if (!want || spool_id <= 0) return false;
   if (!tagCachedHasRecord()) return false;
@@ -438,37 +443,11 @@ bool tagDiffersFromSpool(int spool_id, TagFormat fmt, TagInfo *want) {
 
   const TagInfo *have = &cached_info;
 
-  // Family against family where both are known, so "PLA" and "PLA Basic" agree
-  // and asking about that would be asking about nothing. Where either side is
-  // outside the family list, the names themselves decide - two unknowns are
-  // only the same filament if they are spelled the same.
-  // Both cut to the 16 characters an ACE record holds, as the fields were
-  // before material grew for Snapmaker's longer names.
-  char mat_have[TAG_COMPARE_TEXT_MAX + 1], mat_want[TAG_COMPARE_TEXT_MAX + 1];
-  snprintf(mat_have, sizeof(mat_have), "%s", have->material);
-  snprintf(mat_want, sizeof(mat_want), "%s", want->material);
-  if (mat_have[0] && mat_want[0]) {
-    const MatFamily* fh = matchFamily(mat_have);
-    const MatFamily* fw = matchFamily(mat_want);
-    const bool differs = (fh && fw)
-                       ? (fh != fw)
-                       : (strcasecmp(mat_have, mat_want) != 0);
-    if (differs) return true;
-  }
-
-  // "Generic" is buildAce()'s stand-in for a spool with no vendor. Treating it
-  // as a brand would report every tag that names one as a mismatch.
-  if (have->brand[0] && want->brand[0] && strcasecmp(want->brand, "Generic") != 0 &&
-      strcasecmp(have->brand, want->brand) != 0) return true;
-
-  if (have->has_color && want->has_color && (want->r || want->g || want->b)) {
-    char a[8], b[8];
-    snprintf(a, sizeof(a), "#%02X%02X%02X", have->r, have->g, have->b);
-    snprintf(b, sizeof(b), "#%02X%02X%02X", want->r, want->g, want->b);
-    if (colorDistance(a, b) > TAG_MISMATCH_COLOR_DIST) return true;
-  }
-
-  return false;
+  const FilamentLook on_tag = { have->brand, have->material, have->has_color,
+                                have->r, have->g, have->b };
+  const FilamentLook of_spool = { want->brand, want->material, want->has_color,
+                                  want->r, want->g, want->b };
+  return filamentDiffers(on_tag, of_spool);
 }
 
 // How many reads in a row may describe nothing before a tag is left alone.

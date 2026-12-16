@@ -2296,6 +2296,8 @@ enum StringID {
   STR_PRN_BT_ON,              // printer screen: the row that switches Bluetooth on
   STR_PRN_MODEL_FIX,          // printer screen: the model row once a printer is set up
   STR_DBPICK_SHOWN_OF,        // database picker: the hint under a list that shows only some of its rows
+  STR_TW_MISM_LOSS,           // tag disagrees, a maker's original: under the two rows, in one line
+
   STR_COUNT
 };
 

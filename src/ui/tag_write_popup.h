@@ -59,6 +59,10 @@ void askTagEraseFromView();
 // Does nothing unless g_tagmismatch_ask is on.
 void tagMismatchTick();
 
+// After a spool was linked to a maker's own tag: the same question, only when
+// the two disagree, whatever g_tagmismatch_ask says. Loop task only.
+void askMakersTagIfDiffers(int spool_id);
+
 bool isTagWritePopupOpen();
 
 // A tag was put down. When it is the one a write was cut short on

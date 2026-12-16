@@ -48,6 +48,24 @@ bool tagRecordIsOwn(const TagRecord& r) {
   return r.spool_id > 0;
 }
 
+bool tagRecordIsMakers(const TagRecord& r) {
+  if (!r.fmt) return false;
+  const bool known = strcmp(r.fmt, "ACE") == 0 || strcmp(r.fmt, "OpenSpool") == 0;
+  return known && !tagRecordIsOwn(r);
+}
+
+// Page 4 and the first byte of page 5 are the lock control TLV every NTAG213
+// is delivered with. Behind it one URI record: 15 bytes, "https://www." as
+// prefix 02, then "elegoo.com", of which page 8 ends at the "c".
+static const uint8_t ELEGOO_HEAD[TAG_ELEGOO_HEAD_BYTES] = {
+  0x01, 0x03, 0xA0, 0x0C,  0x34, 0x03, 0x0F, 0xD1,  0x01, 0x0B, 0x55, 0x02,
+  'e', 'l', 'e', 'g',  'o', 'o', '.', 'c',
+};
+
+bool tagPagesAreElegoo(const uint8_t head[TAG_ELEGOO_HEAD_BYTES]) {
+  return head && memcmp(head, ELEGOO_HEAD, sizeof(ELEGOO_HEAD)) == 0;
+}
+
 int tagRecordOwnSpoolId(const TagRecord& r) {
   if (!tagRecordIsOwn(r)) return 0;
   const char* digits = ownSkuDigits(r);

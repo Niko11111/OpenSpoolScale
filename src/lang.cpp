@@ -5038,6 +5038,8 @@ const char* const STRINGS[][3] = {
   { "%d von %d gezeigt - für den Rest zurück und eine Farbe wählen",
     "%d of %d shown - go back and pick a colour for the rest",
     "%d sur %d affichés - retour, puis une couleur pour le reste" },  // STR_DBPICK_SHOWN_OF
+  { "Der Originalinhalt geht verloren", "The original content is lost",
+    "L'original sera perdu" },  // STR_TW_MISM_LOSS
 };
 
 StringID tagWriteResultString(uint8_t code) {

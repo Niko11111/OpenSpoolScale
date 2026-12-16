@@ -17,10 +17,12 @@
 #include "hardware/sd_logger.h"
 #include "app/app_state.h"
 #include "creality/creality_scan.h"
+#include "creality/creality_tag.h"
 #include "creality/creality_write.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
 #include "services/filaman_api.h"
+#include "services/filament_compare.h"
 #include "services/mifare_formats.h"
 #include "services/mifare_write.h"
 #include "services/spoolman_actions.h"
@@ -471,11 +473,22 @@ void tagWriteMifareTarget(const char* uid_str, void (*wait)(int phase, int secon
 
 bool tagFormatIsMifare(uint8_t fmt) { return mifareFormatFor(fmt) != nullptr; }
 
-bool tagCrealityCheck(int spool_id, const char* uid_str, bool* own, bool* differs,
-                      bool* serial_only) {
-  *own = false;
-  *differs = false;
-  if (serial_only) *serial_only = false;
+// Whether the record on a Creality tag names another filament than the spool.
+static bool crealityOtherFilament(const char on_tag[41], const char want[41], JsonObjectConst sp) {
+  CrealityTag have, spool;
+  if (!crealityParseRecord(on_tag, &have) || !crealityParseRecord(want, &spool)) return false;
+  // "Generic PETG" on a tag names no maker.
+  const bool maker = have.brand && strcmp(have.brand, "Generic") != 0;
+  const FilamentLook tag = { maker ? have.brand : "", have.material,
+                             have.has_color, have.r, have.g, have.b };
+  const FilamentLook of_spool = { sp["filament"]["vendor"]["name"] | "",
+                                  sp["filament"]["material"] | "",
+                                  spool.has_color, spool.r, spool.g, spool.b };
+  return filamentDiffers(tag, of_spool);
+}
+
+bool tagCrealityCheck(int spool_id, const char* uid_str, CrealityCheck* out) {
+  *out = {};
   unsigned b[4];
   if (!uid_str || sscanf(uid_str, "%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3]) != 4) return false;
   const uint8_t uid[4] = {(uint8_t)b[0], (uint8_t)b[1], (uint8_t)b[2], (uint8_t)b[3]};
@@ -487,19 +500,21 @@ bool tagCrealityCheck(int spool_id, const char* uid_str, bool* own, bool* differ
   char want[41];
   if (!crealityRecordForSpool(sp, spool_id, want)) return false;
   const char* listed = sp["extra"]["nfc_uid"] | (const char*)nullptr;
-  *own = spoolNfcUidListed(listed, uid);
+  out->own = spoolNfcUidListed(listed, uid);
   // Everything but the date: vendor, batch, filament, colour, length and
   // serial. The serial is the spool id on a tag a scale wrote; on an original
   // Creality tag it is Creality's own number, 000001 on every spool seen so
   // far - and CFSync takes the serial for the Spoolman spool id, so it linked
   // spool 5's slot to spool 1 on 14.10.2026. serial_only tells that case
   // apart: the filament agrees, only the id is missing.
-  *differs = memcmp(on_tag + 5, want + 5, 29) != 0;
+  out->differs = memcmp(on_tag + 5, want + 5, 29) != 0;
   const bool filament_same = memcmp(on_tag + 5, want + 5, 23) == 0;
-  if (serial_only) *serial_only = *differs && filament_same && !*own;
-  logSDf("CFS check: %s spool %d, %s tag (nfc_uid '%s'), tag %.29s, Spoolman %.29s%s", uid_str,
-         spool_id, *own ? "own" : "foreign", listed ? listed : "<none>",
-         on_tag + 5, want + 5, *differs ? " - differs" : "");
+  out->serial_only = out->differs && filament_same && !out->own;
+  out->other_filament = crealityOtherFilament(on_tag, want, sp);
+  logSDf("CFS check: %s spool %d, %s tag (nfc_uid '%s'), tag %.29s, Spoolman %.29s%s%s", uid_str,
+         spool_id, out->own ? "own" : "foreign", listed ? listed : "<none>",
+         on_tag + 5, want + 5, out->differs ? " - differs" : "",
+         out->other_filament ? ", another filament" : "");
   return true;
 }
 
