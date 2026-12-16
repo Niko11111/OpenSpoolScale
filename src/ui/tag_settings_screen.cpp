@@ -57,8 +57,11 @@ void tagWriteSummary(char* out, size_t n) {
 
 void tagReadSummary(char* out, size_t n) {
   const uint8_t c = tagReadModeOf(TAG_READ_CREALITY), s = tagReadModeOf(TAG_READ_SNAPMAKER);
-  if (c == s) snprintf(out, n, T(STR_TR_SUMMARY_SAME), nameOf(READ_NAME, c));
-  else snprintf(out, n, T(STR_TR_SUMMARY), nameOf(READ_NAME, c), nameOf(READ_NAME, s));
+  // QIDI first, the family this firmware is built for; then upstream's line.
+  const int used = snprintf(out, n, "QIDI %s, ", nameOf(READ_NAME, tagReadModeOf(TAG_READ_QIDI)));
+  if (used < 0 || (size_t)used >= n) return;
+  if (c == s) snprintf(out + used, n - used, T(STR_TR_SUMMARY_SAME), nameOf(READ_NAME, c));
+  else snprintf(out + used, n - used, T(STR_TR_SUMMARY), nameOf(READ_NAME, c), nameOf(READ_NAME, s));
 }
 
 // ---- Rows ----------------------------------------------------------------
@@ -173,6 +176,9 @@ void buildTagReadScreen() {
   addHeaderHelp(scr_tagread, STR_TAGS_READ_TITLE, STR_TAGS_READ_INFO);
   lv_obj_t* list = buildOptionList(scr_tagread);
   const uint8_t c = tagReadModeOf(TAG_READ_CREALITY), s = tagReadModeOf(TAG_READ_SNAPMAKER);
+  const uint8_t q = tagReadModeOf(TAG_READ_QIDI);
+  addValueRow(list, "", { STR_TR_ROW_QIDI, STR_W_QIDI_HINT, nameOf(READ_NAME, q),
+                         q != TAG_READ_OFF, TAGPICK_READ_QIDI });
   addValueRow(list, "", { STR_TR_ROW_CREALITY, STR_W_CREALITY_HINT, nameOf(READ_NAME, c),
                          c != TAG_READ_OFF, TAGPICK_READ_CREALITY });
   addValueRow(list, "", { STR_TR_ROW_SNAPMAKER, STR_W_SNAPMAKER_HINT, nameOf(READ_NAME, s),
@@ -210,6 +216,7 @@ static void pickTiger(uint8_t v) {
 
 static void pickCreality(uint8_t v)  { tagReadSetMode(TAG_READ_CREALITY, v); }
 static void pickSnapmaker(uint8_t v) { tagReadSetMode(TAG_READ_SNAPMAKER, v); }
+static void pickQidi(uint8_t v)      { tagReadSetMode(TAG_READ_QIDI, v); }
 
 // A three way choice whose names and lines are indexed by value.
 static void openThreeWay(StringID title, const StringID* names, const StringID* subs,
@@ -251,6 +258,7 @@ static void openPicker(uint8_t which) {
       break;
     case TAGPICK_READ_CREALITY:  openRead(TAG_READ_CREALITY, STR_TR_ROW_CREALITY, pickCreality); break;
     case TAGPICK_READ_SNAPMAKER: openRead(TAG_READ_SNAPMAKER, STR_TR_ROW_SNAPMAKER, pickSnapmaker); break;
+    case TAGPICK_READ_QIDI:      openRead(TAG_READ_QIDI, STR_TR_ROW_QIDI, pickQidi); break;
     default: break;
   }
 }

@@ -347,20 +347,29 @@ void showTagWriteAskPopupFmt(int spool_id, uint8_t fmt, uint8_t variant) {
   // Also when the caller already named HELD (the tag card decides through
   // services/cfs_offer): the description is filled here either way, and a
   // HELD whose data is gone by now is a blank tag again.
-  if (fmt == TAG_FMT_CREALITY && (variant == 0 || variant == CFS_VARIANT_HELD)) {
+  // QIDI Box asks the blank and the held question only: its record has no
+  // spool comparison, a QIDI tag on the reader is held data like any other.
+  const bool mifare = tagFormatIsMifare(fmt);
+  const bool qidi = fmt == TAG_FMT_QIDI;
+  if (mifare && (variant == 0 || variant == CFS_VARIANT_HELD)) {
     const bool held = describeHeldData(g_tag.uid_str, s_held_desc, sizeof(s_held_desc));
     variant = held ? CFS_VARIANT_HELD : 0;
     if (held) logSDf("TagWrite: %s opens with the factory key and holds %s", g_tag.uid_str, s_held_desc);
   }
+  if (qidi && variant != CFS_VARIANT_HELD) variant = 0;
   s_spool_id  = spool_id;
   s_mode      = ASK_WRITE;
   s_write_fmt = fmt;
-  s_cfs_variant = (fmt == TAG_FMT_CREALITY) ? variant : 0;
-  if (fmt == TAG_FMT_CREALITY)
+  s_cfs_variant = mifare ? variant : 0;
+  if (mifare)
     snprintf(s_cfs_asked_uid, sizeof(s_cfs_asked_uid), "%s", g_tag.uid_str);
   logSDf("SHOW: TagWriteAskPopup spool=%d fmt=%s variant=%u", spool_id, tagFormatLabel(fmt),
          (unsigned)s_cfs_variant);
-  if (fmt == TAG_FMT_CREALITY && variant == 1)
+  if (qidi && variant == CFS_VARIANT_HELD)
+    buildAsk(STR_TW_CFS_DATA_TITLE, STR_TW_QIDI_DATA_HINT, STR_TW_BTN_OVERWRITE, STR_TW_BTN_SKIP);
+  else if (qidi)
+    buildAsk(STR_TW_QIDI_ASK_TITLE, STR_TW_QIDI_ASK_HINT, STR_TW_BTN_WRITE, STR_TW_BTN_SKIP);
+  else if (fmt == TAG_FMT_CREALITY && variant == 1)
     buildAsk(STR_TW_CFS_UPD_TITLE, STR_TW_CFS_UPD_HINT, STR_TW_BTN_REWRITE, STR_TW_BTN_SKIP);
   else if (fmt == TAG_FMT_CREALITY && variant == 2)
     buildAsk(STR_TW_CFS_OVR_TITLE, STR_TW_CFS_OVR_HINT, STR_TW_BTN_REWRITE, STR_TW_BTN_SKIP);
@@ -495,7 +504,7 @@ bool tagWriteAskIsRewrite() { return s_mode == ASK_REWRITE; }
 int tagWriteAskCfsVariant() {
   // Only the write question has the CFS wording; an unfinished write asks
   // about finishing, which the page's generic card says.
-  if (!tagWriteAskSpool() || s_mode != ASK_WRITE || s_write_fmt != TAG_FMT_CREALITY) return -1;
+  if (!tagWriteAskSpool() || s_mode != ASK_WRITE || !tagFormatIsMifare(s_write_fmt)) return -1;
   return s_cfs_variant;
 }
 
@@ -597,7 +606,7 @@ void handleTagWritePopupDeferredActions() {
     // The screen still shows what the half written tag read as. Cleared, the
     // next poll reads the finished record like a tag just put down.
     if (code == TW_OK && s_mode == ASK_UNFINISHED) clearTagDisplay();
-    if (s_write_fmt == TAG_FMT_CREALITY && code == TW_ERR_NO_TAG) s_cfs_asked_uid[0] = '\0';
+    if (tagFormatIsMifare(s_write_fmt) && code == TW_ERR_NO_TAG) s_cfs_asked_uid[0] = '\0';
     showResult(code);
     logSDf("TagWritePopup: finished, mode=%d code=%u", (int)s_mode,
            (unsigned)code);

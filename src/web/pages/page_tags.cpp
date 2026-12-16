@@ -613,6 +613,7 @@ static TagFormat fmtFromInt(int f) {
     case 3:  return TAG_FMT_FILAMAN;
     case 4:  return TAG_FMT_CREALITY;
     case 5:  return TAG_FMT_TIGERTAG;
+    case 6:  return TAG_FMT_QIDI;
     default: return TAG_FMT_OPENSPOOL;
   }
 }
@@ -645,7 +646,7 @@ static String tagWriteMessageLocal() {
   } else {
     // A CFS write from the page waits for no tag: a weak placement ends as
     // "not blank" too, and the page says both.
-    const bool cfs_closed = r->code == TW_ERR_NOT_BLANK && r->fmt == TAG_FMT_CREALITY;
+    const bool cfs_closed = r->code == TW_ERR_NOT_BLANK && tagFormatIsMifare(r->fmt);
     out = T(cfs_closed ? (int)STR_W_CFS_WEAK : (int)tagWriteResultString(r->code));
   }
 
@@ -757,7 +758,7 @@ static void routes(WebServer &srv) {
     // sibling route was fixed for.
     // The id goes back so the page can drop an answer it no longer waits for;
     // a CFS preview carries the question the write will ask for this tag.
-    const String cfs = (ok && fmtFromInt(fmt) == TAG_FMT_CREALITY) ? "," + tagCfsPreviewJson(id) : String("");
+    const String cfs = (ok && tagFormatIsMifare(fmtFromInt(fmt))) ? "," + tagCfsPreviewJson(id) : String("");
     srv.send(200, "application/json",
       String("{\"ok\":") + (ok ? "true" : "false") + ",\"id\":" + id + ",\"info\":" + info +
       ",\"need\":" + String((unsigned)need) +
@@ -865,9 +866,9 @@ static void routes(WebServer &srv) {
     const int asked = c4 < 0 ? -1 : body.substring(c4 + 1).toInt();
     const TagFormat tf = fmtFromInt(fmt);
     tagLinkReportClear();
-    // A MIFARE tag goes its own way: written only as CFS and always bound, and
-    // erased only with its uid, which an NTAG erase does not send.
-    if (tf == TAG_FMT_CREALITY || (tf == TAG_FMT_ERASE && uid.length() == TAG_UID_STR_LEN_MIFARE)) {
+    // A MIFARE tag goes its own way: written only as CFS or QIDI Box and always
+    // bound, and erased only with its uid, which an NTAG erase does not send.
+    if (tagFormatIsMifare(tf) || (tf == TAG_FMT_ERASE && uid.length() == TAG_UID_STR_LEN_MIFARE)) {
       const bool cfs_ok = (tf == TAG_FMT_ERASE) ? tagCfsErase(uid)
                         : (asked >= 0 && tagCfsWrite(id, uid, (uint8_t)asked));
       srv.send(200, "application/json", cfs_ok ? "{\"ok\":true}" : "{\"ok\":false}");

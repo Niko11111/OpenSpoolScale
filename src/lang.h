@@ -2286,6 +2286,14 @@ enum StringID {
   STR_W_BAT_RATE_NOTE,        // Web status battery: MAX17048 measures no current
   STR_W_C_STORAGE,            // Web status: card with SD card, flash layout and crash dump
   STR_LIST_SHOWN_OF,          // Link/copy list hint: %d rows shown of %d matching spools
+  // QIDI Box tags (fork)
+  STR_TW_QIDI_ASK_TITLE,       // QIDI Box: the question before a blank tag is written
+  STR_TW_QIDI_ASK_HINT,        // QIDI Box: under it
+  STR_TW_QIDI_DATA_HINT,       // QIDI Box: a tag on the factory key holds data, %s says what
+  STR_TW_QIDI_DATA,            // QIDI Box: what a QIDI record on the tag says, for the %s above
+  STR_W_TAG_KIND_QIDI,         // Web tags: a MIFARE tag the scale can write for the QIDI Box
+  STR_TR_ROW_QIDI,             // Read tags: the QIDI Box row
+  STR_W_QIDI_HINT,             // Read tags: what QIDI Box tags do
   STR_COUNT
 };
 

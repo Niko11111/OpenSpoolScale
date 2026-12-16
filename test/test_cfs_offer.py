@@ -52,6 +52,28 @@ int main() {
   assert(!cfsAskOverwrites(CFS_ASK_BLANK));
   assert(cfsAskOverwrites(CFS_ASK_OWN) && cfsAskOverwrites(CFS_ASK_FOREIGN));
   assert(cfsAskOverwrites(CFS_ASK_SERIAL) && cfsAskOverwrites(CFS_ASK_HELD));
+  // QIDI Box: its own tags, blank ones and held data; never Bambu, Snapmaker
+  // or a CFS tag, which sits under Creality's key.
+  assert(qidiWritable(true, true, "QIDI", false));
+  assert(qidiWritable(true, true, "blank", false));
+  assert(qidiWritable(true, true, "unsupported", true));
+  assert(!qidiWritable(true, true, "unsupported", false));
+  assert(!qidiWritable(true, true, "Creality", true));
+  assert(!qidiWritable(true, true, "Bambu", true));
+  assert(!qidiWritable(false, true, "blank", false));
+  assert(!qidiWritable(true, false, "blank", false));
+  assert(qidiErasable(true, true, "QIDI"));
+  assert(!qidiErasable(true, true, "blank"));
+  assert(!qidiErasable(false, true, "QIDI"));
+  // QIDI on takes the write over from CFS; erasing follows each tag's switch.
+  assert(mifareWritable(true, true, true, "QIDI", false));
+  assert(!mifareWritable(true, true, true, "Creality", false));
+  assert(mifareWritable(false, true, true, "Creality", false));
+  assert(!mifareWritable(false, true, true, "QIDI", false));
+  assert(!mifareWritable(false, false, true, "blank", false));
+  assert(mifareErasable(true, true, true, "Creality"));
+  assert(mifareErasable(true, false, true, "QIDI"));
+  assert(!mifareErasable(false, true, true, "QIDI"));
   return 0;
 }
 """

@@ -22,6 +22,7 @@ enum TagPicker : uint8_t {
   TAGPICK_TIGER_WEIGHT,
   TAGPICK_READ_CREALITY,
   TAGPICK_READ_SNAPMAKER,
+  TAGPICK_READ_QIDI,
 };
 
 void buildTagWriteScreen();

@@ -65,7 +65,8 @@ static uint32_t s_gen = 0;
 static size_t   s_next = 0;          // next free slot of the active half
 
 static bool persisted(char f) {
-  return f == TAG_FAMILY_CREALITY || f == TAG_FAMILY_BAMBU || f == TAG_FAMILY_SNAPMAKER;
+  return f == TAG_FAMILY_CREALITY || f == TAG_FAMILY_BAMBU || f == TAG_FAMILY_SNAPMAKER ||
+         f == TAG_FAMILY_QIDI;
 }
 
 static const char* familyName(char f) {
@@ -73,6 +74,7 @@ static const char* familyName(char f) {
     case TAG_FAMILY_CREALITY:     return "Creality";
     case TAG_FAMILY_BAMBU:        return "Bambu";
     case TAG_FAMILY_SNAPMAKER:    return "Snapmaker";
+    case TAG_FAMILY_QIDI:         return "QIDI";
     case TAG_FAMILY_NOT_CREALITY: return "not Creality (this session)";
     case TAG_FAMILY_BLANK:        return "blank (this session)";
     default:                      return "unknown";

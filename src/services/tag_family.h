@@ -30,6 +30,9 @@
 //                             only knock off the reader. Probed with the
 //                             factory key first on the next placement. RAM
 //                             only; writing the tag makes it Creality.
+//    TAG_FAMILY_QIDI          opened with the factory key and held a QIDI Box
+//                             record: probed with the factory key first, no
+//                             Creality key and no Bambu probe.
 //
 //  Only what a key actually opened is kept across a restart: Creality, Bambu
 //  and Snapmaker. A tag nothing opened is never remembered as anything, so a
@@ -65,6 +68,9 @@ enum TagFamily : char {
   TAG_FAMILY_SNAPMAKER    = 'S',
   TAG_FAMILY_NOT_CREALITY = 'n',
   TAG_FAMILY_BLANK        = '0',
+  // QIDI Box: sector 1 on the factory key, block 4 holding a record the Box
+  // reads (qidi/qidi_tag.h). Kept across a restart like the other families.
+  TAG_FAMILY_QIDI         = 'Q',
 };
 
 TagFamily tagFamilyGet(const uint8_t uid[4]);

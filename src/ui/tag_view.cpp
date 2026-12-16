@@ -493,7 +493,7 @@ static lv_obj_t* button(lv_obj_t* box, int x, const char* text, bool danger,
 // Snapmaker and anything unread are left to be read only; mifareWrite()
 // refuses a Bambu tag on its own as well.
 static bool cfsWritableShown(const Shown& s) {
-  return cfsWritable(g_creality_tags, s.kind == TAG_KIND_MIFARE, s.info.fmt, cfsHeldData(s.uid));
+  return mifareWritableShown(s.kind == TAG_KIND_MIFARE, s.info.fmt, cfsHeldData(s.uid));
 }
 
 // Erase and write for an NTAG and for a MIFARE tag the CFS write can take.
@@ -539,7 +539,7 @@ static void buildButtons(lv_obj_t* box, const Shown& s) {
 // overwrite. Decided where the tag page decides it (services/cfs_offer).
 // Loop only: the check asks the backend.
 static void askCfsWrite(int spool_id, const Shown& s) {
-  showTagWriteAskPopupFmt(spool_id, TAG_FMT_CREALITY, cfsAskFor(spool_id, s.uid, s.info.fmt));
+  showTagWriteAskPopupFmt(spool_id, mifareWriteFormat(), cfsAskFor(spool_id, s.uid, s.info.fmt));
 }
 
 static void build() {

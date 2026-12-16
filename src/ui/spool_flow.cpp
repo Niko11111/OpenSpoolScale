@@ -1357,6 +1357,14 @@ static bool linkedCrealityTag() {
   return memcmp(g_tag.uid, uid, 4) == 0;
 }
 
+// The tag just linked is a QIDI tag the poll read, and it names another spool
+// than the one it was linked to (or none: QIDI's own tag): worth the question
+// whether the spool's record should go onto it.
+static bool linkedQidiTagOfOtherSpool(int spool_id) {
+  if (strlen(g_tag.uid_str) != 11 || strcmp(g_tag.decoder, "QIDI") != 0) return false;
+  return atoi(g_tag.serial) != spool_id;
+}
+
 static void armLinkFollowUps(int spool_id, bool is_bambu) {
   // The spool is known and an NTAG is lying on the reader, so its data could go
   // onto the tag as well. Four things have to hold before that is worth
@@ -1385,17 +1393,25 @@ static void armLinkFollowUps(int spool_id, bool is_bambu) {
     }
     else logSDf("Tag write: not asking, %u bytes on the tag is too small for %s",
                 (unsigned)have, tagFormatLabel(g_tagwrite_fmt));
-  } else if (g_creality_tags && !is_bambu && blankMifareCandidate()) {
+  } else if (mifareWritesOn() && !is_bambu && blankMifareCandidate()) {
     // A 4 byte MIFARE tag that is neither Creality nor Bambu, linked while
     // Creality tags are on: most likely a blank sticker on a third party
     // spool, which the CFS can read once it carries Creality's record. Asked
     // whatever the write setting says, since that setting is about NTAG
     // records; mifareWrite() checks for itself that the tag is blank
     // and leaves anything else alone.
-    logSDf("Tag write: %s may be a blank MIFARE tag, offering Creality CFS",
-           g_tag.uid_str);
+    logSDf("Tag write: %s may be a blank MIFARE tag, offering %s",
+           g_tag.uid_str, tagFormatLabel(mifareWriteFormat()));
     tagwrite_after_link_id  = spool_id;
-    tagwrite_after_link_fmt = TAG_FMT_CREALITY;
+    tagwrite_after_link_fmt = mifareWriteFormat();
+    tagwrite_after_link_check = false;
+  } else if (g_qidi_tags && !is_bambu && linkedQidiTagOfOtherSpool(spool_id)) {
+    // A QIDI tag bound to a spool it does not name: the question says what
+    // it holds and asks before the spool's record replaces it.
+    logSDf("Tag write: %s is a QIDI tag of spool %s, offering spool %d's record",
+           g_tag.uid_str, g_tag.serial[0] ? g_tag.serial : "-", spool_id);
+    tagwrite_after_link_id    = spool_id;
+    tagwrite_after_link_fmt   = TAG_FMT_QIDI;
     tagwrite_after_link_check = false;
   } else if (g_creality_tags && !is_bambu && linkedCrealityTag()) {
     // A Creality tag bound to a spool: when the tag describes another
@@ -1427,7 +1443,7 @@ static char s_link_uid_hold[24] = "";
 void doLinkPatch(int spool_id, bool is_bambu) {
   // Creality tags only: the weak 4 byte tags this is for are read only with
   // them on, and with them off a link behaves exactly as before.
-  if (g_creality_tags && !is_bambu && !link_tag_uid[0] && s_link_uid_hold[0]) {
+  if (mifareWritesOn() && !is_bambu && !link_tag_uid[0] && s_link_uid_hold[0]) {
     logSDf("Link: %s dropped off the reader while the spool was picked, linking it anyway",
            s_link_uid_hold);
     snprintf(link_tag_uid, sizeof(link_tag_uid), "%s", s_link_uid_hold);
@@ -3835,7 +3851,8 @@ void handleSpoolFlowDeferredActions() {
       if (tagCrealityCheck(id, g_tag.uid_str, &own, &differs, &serial_only) && differs)
         showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, own ? 1 : (serial_only ? 3 : 2));
     }
-    else if (tagwrite_after_link_fmt == TAG_FMT_CREALITY)  showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY);
+    else if (tagFormatIsMifare(tagwrite_after_link_fmt))
+      showTagWriteAskPopupFmt(id, tagwrite_after_link_fmt);
     else if (g_tagwrite_mode != TAGWRITE_ALWAYS)      showTagWriteAskPopup(id);
     // "Always" is about the scale's own records: a maker's is asked about,
     // its question says the old content is lost.

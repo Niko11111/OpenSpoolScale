@@ -411,6 +411,7 @@ static void addScript(String &h) {
          "flash(id+'-s',r.ok?WS.ok:WS.err,!r.ok,4000);});});}"
          "bindMode('sn','/api/snapmaker');"
          "bindMode('cr','/api/creality');"
+         "bindMode('qd','/api/qidi');"
          "if($('bp'))bindSwitch('bp','/api/batpercent');"
          "$('sf-rb').addEventListener('click',doRestart);"
          "$('ll-b').addEventListener('click',setLimits);"
@@ -629,6 +630,11 @@ static void routes(WebServer &srv) {
   srv.on("/api/snapmaker", HTTP_POST, [&srv]() {
     if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
     sendTagReadMode(srv, TAG_READ_SNAPMAKER);
+  });
+
+  srv.on("/api/qidi", HTTP_POST, [&srv]() {
+    if (!webRequire(srv, GATE_CONFIG, T(STR_W_NAV_SETTINGS))) return;
+    sendTagReadMode(srv, TAG_READ_QIDI);
   });
 
   srv.on("/api/creality", HTTP_POST, [&srv]() {

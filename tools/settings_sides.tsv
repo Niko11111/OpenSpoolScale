@@ -125,6 +125,9 @@ printer_model	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_p
 printer_name	both	ui/ble_devices_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/device
 printer_w	both	ui/printer_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/media
 px*	both	ui/printer_offset_screen.cpp:labelPrinterSaveConfig	web/pages/page_printer.cpp:/api/printer/offset
+qidi	internal	-	-	the on/off switch of an older firmware, read once to move it (none ever stored it; kept so the families share one table)
+qidi_l	internal	-	-	whether a QIDI Box tag has been seen here
+qidi_m	both	ui/tag_settings_screen.cpp:tagReadSetMode(TAG_READ_QIDI	web/pages/page_config.cpp:/api/qidi
 rst_boots	internal	-	-	NFC reset bookkeeping
 rst_due_at	internal	-	-	NFC reset bookkeeping
 rst_never	internal	-	-	NFC reset bookkeeping

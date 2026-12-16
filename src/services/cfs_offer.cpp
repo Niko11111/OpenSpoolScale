@@ -5,6 +5,7 @@
 
 #include "creality/creality_scan.h"
 #include "creality/creality_tag.h"
+#include "qidi/qidi_tag.h"
 #include "services/mifare_data_rules.h"
 #include "services/mifare_write.h"
 #include "services/tag_family.h"
@@ -44,13 +45,17 @@ static void readerFormat(char* out, size_t out_size) {
 bool cfsWritableOnReader() {
   char fmt[16];
   readerFormat(fmt, sizeof(fmt));
-  return cfsWritable(g_creality_tags, tagCachedKindCode() == TAG_KIND_MIFARE, fmt,
-                     cfsHeldData(tagCachedUid()));
+  return mifareWritableShown(tagCachedKindCode() == TAG_KIND_MIFARE, fmt,
+                             cfsHeldData(tagCachedUid()));
+}
+
+bool mifareWritableShown(bool is_mifare, const char* shown_fmt, bool held) {
+  return mifareWritable(g_qidi_tags, g_creality_tags, is_mifare, shown_fmt, held);
 }
 
 bool cfsErasableOnReader() {
-  return cfsErasable(g_creality_tags, tagCachedKindCode() == TAG_KIND_MIFARE,
-                     tagCachedInfo()->fmt);
+  return mifareErasable(g_qidi_tags, g_creality_tags, tagCachedKindCode() == TAG_KIND_MIFARE,
+                        tagCachedInfo()->fmt);
 }
 
 bool cfsReaderShowsBlank() {
@@ -72,6 +77,19 @@ bool cfsHeldText(const char* uid_str, char* out, size_t out_size) {
   uint8_t uid[4];
   uint8_t held[MIFARE_DATA_BLOCKS_MAX][MIFARE_BLOCK_BYTES];
   if (!uidBytes(uid_str, uid) || !mifareFactoryHeld(uid, held)) return false;
+  // A QIDI Box record: what the Box would show for it, and the spool a scale
+  // wrote onto it.
+  QidiTag q;
+  if (qidiTagDecode(held[0], &q)) {
+    const char* name = qidiTagFilamentName(q.filament);
+    char what[48];
+    if (q.spool_id > 0)
+      snprintf(what, sizeof(what), "%s, #%d", name[0] ? name : "?", q.spool_id);
+    else
+      snprintf(what, sizeof(what), "%s", name[0] ? name : "?");
+    snprintf(out, out_size, T(STR_TW_QIDI_DATA), what);
+    return true;
+  }
   // A CFS write cut short before its trailer leaves the encrypted record under
   // the factory key: the commonest way to end up here.
   CrealityTag t;

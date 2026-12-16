@@ -90,6 +90,12 @@ extern bool g_snapmaker_tags;
 // services/tag_read_mode.cpp alone; read-only everywhere else.
 extern bool g_creality_tags;
 
+// QIDI Box tags (Q2, Plus4, Max4 with the Box): a 4 byte tag on the factory
+// key is read for the record the Box reads (qidi/qidi_tag.h), and a blank one
+// is offered to be written as one - in place of the Creality CFS write, which
+// it takes over while it is on. Set by services/tag_read_mode.cpp alone.
+extern bool g_qidi_tags;
+
 // Where the drying date goes in BamBuddy mode. BamBuddy has no field for it
 // at all - upstream issues #2863 and #1754 are open and waiting for votes -
 // so the scale needs somewhere to put it, and none of the choices is obvious

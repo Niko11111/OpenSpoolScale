@@ -19,6 +19,10 @@ enum TagFormat : uint8_t {
   // TigerTag: raw pages 4 to 0x27 of an NTAG with 144 bytes or more, read by
   // the TigerTag apps, scales and the printers that speak it.
   TAG_FMT_TIGERTAG = 5,
+  // QIDI Box: block 4 of a 4 byte MIFARE Classic tag on the factory key
+  // (qidi/qidi_tag.h). Like Creality CFS never a setting: offered for a blank
+  // MIFARE tag while QIDI tags are on, in place of CFS (mifareWriteFormat()).
+  TAG_FMT_QIDI = 6,
 };
 
 // True for the formats that go on the tag as an NDEF JSON record.
@@ -90,6 +94,13 @@ void tagWriteMifareTarget(const char* uid_str, void (*wait)(int phase, int secon
 
 // True for the formats written to a 4 byte MIFARE Classic tag.
 bool tagFormatIsMifare(uint8_t fmt);
+
+// The MIFARE format a blank tag is offered as: QIDI Box while QIDI tags are
+// on, Creality CFS otherwise. Every offer, question and web route for a
+// MIFARE write asks here, so the device and the page never disagree.
+uint8_t mifareWriteFormat();
+// Whether any MIFARE format may be written: QIDI or Creality tags on.
+bool mifareWritesOn();
 
 // Compares the Creality tag on the reader (as last read) with what the spool
 // in Spoolman would put on it now. own: the UID is in the spool's nfc_uid,

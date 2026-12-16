@@ -23,6 +23,7 @@
 enum TagReadFamily : uint8_t {
   TAG_READ_CREALITY  = 0,
   TAG_READ_SNAPMAKER = 1,
+  TAG_READ_QIDI      = 2,
 };
 
 // Reads both families from NVS and sets the two gates. Once at boot.

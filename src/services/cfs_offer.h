@@ -24,6 +24,9 @@ void cfsShownFormat(const char* uid_str, uint8_t kind, const char* cached_fmt,
 // The tag the cache holds, by the rules: writable as CFS, erasable, shown
 // as blank.
 bool cfsWritableOnReader();
+// The same rule for a tag as a card shows it: the MIFARE format the scale
+// writes now (mifareWriteFormat()) may be written onto it.
+bool mifareWritableShown(bool is_mifare, const char* shown_fmt, bool held);
 bool cfsErasableOnReader();
 bool cfsReaderShowsBlank();
 

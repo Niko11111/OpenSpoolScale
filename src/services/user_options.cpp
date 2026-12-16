@@ -14,6 +14,7 @@ bool g_wake_on_load = true;
 bool g_bat_percent = true;
 bool g_snapmaker_tags = false;
 bool g_creality_tags = false;
+bool g_qidi_tags = false;
 uint8_t g_bb_dried_target = BB_DRIED_NOTE;
 uint8_t g_tag_field = TAG_FIELD_TAG;
 bool g_tag_field_chosen = false;

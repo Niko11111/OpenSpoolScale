@@ -287,7 +287,7 @@ static void tagScanNoTag() {
     const bool weight_gone = weightSaysSpoolGone() &&
                              nfc_fast_polls >= NFC_GONE_MIN_MISSES;
     if (!weight_gone && !retrying && millis() - first_miss_ms >= absent_limit &&
-        g_creality_tags && last_uid_len == 4 && padCarriesSpool()) {
+        (g_creality_tags || g_qidi_tags) && last_uid_len == 4 && padCarriesSpool()) {
       // Silent tag, unchanged weight: the spool is still lying there.
       // Creality tags only, and only for a 4 byte tag: the weak CFS tags
       // on a side-mounted reader are what this is for, and with the
@@ -409,7 +409,7 @@ void tagScanTick() {
             // tag put back after ten seconds was never tried with its key.
             // Creality tags only: with them off, the same tag back gets its
             // retries again and nothing else, as before.
-            new_placement = g_creality_tags;
+            new_placement = g_creality_tags || g_qidi_tags;
           }
           tag_absent_since_ms = 0;
         }

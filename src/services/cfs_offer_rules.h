@@ -47,6 +47,34 @@ inline bool cfsErasable(bool creality_on, bool is_mifare, const char* fmt) {
   return creality_on && is_mifare && fmt && !strcmp(fmt, "Creality");
 }
 
+// The same for the QIDI Box write, which takes the place of CFS while QIDI
+// tags are on: a QIDI tag (written again), a blank one, or an undecoded one on
+// the factory key with data (the question says what). The record stays on the
+// factory key, so a tag holding another format is only ever overwritten after
+// that question.
+inline bool qidiWritable(bool qidi_on, bool is_mifare, const char* fmt, bool held) {
+  if (!qidi_on || !is_mifare || !fmt) return false;
+  if (!strcmp(fmt, "QIDI") || !strcmp(fmt, "blank")) return true;
+  return held && !strcmp(fmt, "unsupported");
+}
+
+// Erasing a QIDI tag empties block 4; the factory key stays.
+inline bool qidiErasable(bool qidi_on, bool is_mifare, const char* fmt) {
+  return qidi_on && is_mifare && fmt && !strcmp(fmt, "QIDI");
+}
+
+// Which of the two applies: QIDI while it is on, CFS otherwise.
+inline bool mifareWritable(bool qidi_on, bool creality_on, bool is_mifare, const char* fmt,
+                           bool held) {
+  return qidi_on ? qidiWritable(true, is_mifare, fmt, held)
+                 : cfsWritable(creality_on, is_mifare, fmt, held);
+}
+
+// A tag of either format can be erased while its own switch is on.
+inline bool mifareErasable(bool qidi_on, bool creality_on, bool is_mifare, const char* fmt) {
+  return qidiErasable(qidi_on, is_mifare, fmt) || cfsErasable(creality_on, is_mifare, fmt);
+}
+
 // The question for a write. is_creality: the tag holds a CFS record, compared
 // with the spool (checked: that comparison could be made; own: a scale wrote
 // the tag; serial_only: only the spool id differs). held: no record of ours,

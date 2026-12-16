@@ -336,7 +336,7 @@ static uint8_t runWrite() {
   r = findHolder(value, &holder);
   if (r != TL_NONE) return r;
   if (holder > 0 && holder != s_spool_id) { s_report.other_spool = holder; return TL_HELD; }
-  if (s_fmt == TAG_FMT_CREALITY) return cfsBindThenWrite(holder, value);
+  if (tagFormatIsMifare(s_fmt)) return cfsBindThenWrite(holder, value);
   return handToWrite();
 }
 

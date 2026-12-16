@@ -8,6 +8,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <strings.h>
 
 #include "hardware/nfc.h"
@@ -20,6 +21,7 @@
 #include "creality/creality_tag.h"
 #include "creality/creality_write.h"
 #include "openprinttag/opt_scan.h"
+#include "qidi/qidi_tag.h"
 #include "services/backend.h"
 #include "services/backend_api.h"
 #include "services/material_family.h"
@@ -325,6 +327,28 @@ static bool previewCreality(JsonObjectConst sp, int spool_id, TagInfo *info,
   return true;
 }
 
+// The QIDI Box record the spool would get: the three numbers the Box reads,
+// shown as the filament and palette colour they stand for, and the spool id.
+static bool previewQidi(JsonObjectConst sp, int spool_id, TagInfo *info,
+                        char *out, size_t out_len) {
+  uint8_t b[QIDI_TAG_LEN];
+  qidiTagBuild(b, spool_id, sp["filament"]["material"] | "",
+               sp["filament"]["color_hex"] | "", sp["filament"]["vendor"]["name"] | "");
+  const char* name = qidiTagFilamentName(b[0]);
+  uint8_t rgb[3] = {0, 0, 0};
+  const bool has_color = qidiTagPaletteColor(b[1], rgb);
+  snprintf(out, out_len, "QIDI Box %s %s #%02X%02X%02X, spool %d", b[2] ? "QIDI" : "Generic",
+           name[0] ? name : "?", rgb[0], rgb[1], rgb[2], spool_id);
+  if (!info) return true;
+  snprintf(info->fmt, sizeof(info->fmt), "QIDI");
+  copyPrintable(info->brand, sizeof(info->brand), b[2] ? "QIDI" : "Generic");
+  copyPrintable(info->material, sizeof(info->material), name);
+  info->has_color = has_color;
+  info->r = rgb[0]; info->g = rgb[1]; info->b = rgb[2];
+  info->spool_id = spool_id;
+  return true;
+}
+
 bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
                 char *linked, size_t linked_len, TagInfo *info, uint16_t *need) {
   out[0] = 0;
@@ -386,6 +410,7 @@ bool tagPreview(int spool_id, TagFormat fmt, char *out, size_t out_len,
     return true;
   }
   if (fmt == TAG_FMT_CREALITY) return previewCreality(sp, spool_id, info, out, out_len);
+  if (fmt == TAG_FMT_QIDI) return previewQidi(sp, spool_id, info, out, out_len);
   AceFields f;
   buildAce(sp, &f);
   if (info) {
@@ -494,7 +519,9 @@ static void infoFromMifare(TagInfo *ti) {
     return;
   }
   const bool creality = !bambu && !strcmp(g_tag.decoder, "Creality");
-  snprintf(ti->fmt, sizeof(ti->fmt), "%s", bambu ? "Bambu" : creality ? "Creality" : "Snapmaker");
+  const bool qidi = !bambu && !strcmp(g_tag.decoder, "QIDI");
+  snprintf(ti->fmt, sizeof(ti->fmt), "%s",
+           bambu ? "Bambu" : creality ? "Creality" : qidi ? "QIDI" : "Snapmaker");
   // Most Bambu tags carry no vendor string, but a tag that reads with the
   // Bambu keys can only be theirs - the answer scanTick() gives as well.
   copyPrintable(ti->brand, sizeof(ti->brand),
@@ -514,6 +541,8 @@ static void infoFromMifare(TagInfo *ti) {
   if (g_tag.temp_min > 0) ti->et_lo = (uint16_t)g_tag.temp_min;
   if (g_tag.temp_max > 0) ti->et_hi = (uint16_t)g_tag.temp_max;
   if (g_tag.spool_weight > 0) ti->weight_g = (uint16_t)g_tag.spool_weight;
+  // The spool a scale wrote onto a QIDI tag; QIDI's own tags carry none.
+  if (qidi) ti->spool_id = atoi(g_tag.serial);
   if (creality) {
     // Its length and numbers; the diameter is not on the tag, the scan only
     // assumes 1.75 mm for the CFS.
@@ -617,6 +646,12 @@ void tagw::refreshCache(bool force) {
         g_tag.uid_str, g_tag.vendor, g_tag.detailed_filament, g_tag.material_id,
         g_tag.material, chex, g_tag.temp_min, g_tag.temp_max,
         (double)g_tag.spool_weight, g_tag.serial, g_tag.production_date);
+    } else if (!strcmp(cached_info.fmt, "QIDI")) {
+      snprintf(cached_raw, sizeof(cached_raw),
+        "{\"format\":\"QIDI Box\",\"uid\":\"%s\",\"vendor\":\"%s\",\"filament\":\"%s\","
+        "\"material\":\"%s\",\"color\":\"#%s\",\"spool_id\":%d,\"block\":%d}",
+        g_tag.uid_str, g_tag.vendor, g_tag.detailed_filament, g_tag.material, chex,
+        atoi(g_tag.serial), (int)QIDI_TAG_BLOCK);
     } else if (!strcmp(cached_info.fmt, "Snapmaker")) {
       snprintf(cached_raw, sizeof(cached_raw),
         "{\"format\":\"Snapmaker\",\"uid\":\"%s\",\"material\":\"%s\",\"color\":\"#%s\","

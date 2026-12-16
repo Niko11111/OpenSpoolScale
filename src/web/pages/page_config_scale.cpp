@@ -164,6 +164,7 @@ static void foldRow(String& h, const SettingDesc& s, const char* sub) {
     tagOptsBody(h);
   } else {
     // The device's names and order (tag_settings_screen.cpp): Creality first.
+    tagReadMode(h, "qd", TAG_READ_QIDI, STR_TR_ROW_QIDI, STR_W_QIDI_HINT);
     tagReadMode(h, "cr", TAG_READ_CREALITY, STR_TR_ROW_CREALITY, STR_W_CREALITY_HINT);
     tagReadMode(h, "sn", TAG_READ_SNAPMAKER, STR_TR_ROW_SNAPMAKER, STR_W_SNAPMAKER_HINT);
   }

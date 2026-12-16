@@ -12,15 +12,22 @@ struct FamilyState {
   const char* mode_key;
   const char* seen_key;
   const char* switch_key;   // the old on/off switch
-  bool*       gate;         // g_creality_tags or g_snapmaker_tags
+  bool*       gate;         // g_creality_tags, g_snapmaker_tags or g_qidi_tags
   TagReadMode mode;
   bool        seen;
+  // The mode of a scale that never chose one. QIDI is on: this firmware is
+  // built for the QIDI Box, and a tag on the factory key costs nothing to ask.
+  TagReadMode first_mode;
 };
 
 FamilyState s_families[] = {
-  {"Creality",  "creality_m",  "creality_l",  "creality",  &g_creality_tags,  TAG_READ_AUTO, false},
-  {"Snapmaker", "snapmaker_m", "snapmaker_l", "snapmaker", &g_snapmaker_tags, TAG_READ_AUTO, false},
+  {"Creality",  "creality_m",  "creality_l",  "creality",  &g_creality_tags,  TAG_READ_AUTO, false, TAG_READ_AUTO},
+  {"Snapmaker", "snapmaker_m", "snapmaker_l", "snapmaker", &g_snapmaker_tags, TAG_READ_AUTO, false, TAG_READ_AUTO},
+  {"QIDI",      "qidi_m",      "qidi_l",      "qidi",      &g_qidi_tags,      TAG_READ_ON,   false, TAG_READ_ON},
 };
+
+// The index of each family in s_families is its TagReadFamily.
+static_assert(TAG_READ_QIDI == 2, "QIDI is the third row");
 
 constexpr int FAMILY_COUNT = sizeof(s_families) / sizeof(s_families[0]);
 
@@ -46,6 +53,7 @@ void tagReadModeLoad() {
     const bool has_switch = prefsHasKey(f.switch_key);
     f.mode = tagReadModeFromPrefs(has_mode, has_mode ? prefsGetUChar(f.mode_key, 0) : 0,
                                   has_switch, has_switch && prefsGetBool(f.switch_key, false));
+    if (!has_mode && !has_switch) f.mode = f.first_mode;
     f.seen = prefsGetBool(f.seen_key, false);
     applyGate(f);
     logSDf("NFC: %s tags %s%s", f.name, modeName(f.mode),
@@ -96,6 +104,7 @@ void tagReadForgetSeen() {
   }
   const int creality = tagFamilyForgetAll(TAG_FAMILY_CREALITY);
   const int snapmaker = tagFamilyForgetAll(TAG_FAMILY_SNAPMAKER);
-  logSDf("Web: Creality and Snapmaker tags back to none seen, %d + %d remembered tags forgotten",
-         creality, snapmaker);
+  const int qidi = tagFamilyForgetAll(TAG_FAMILY_QIDI);
+  logSDf("Web: Creality, Snapmaker and QIDI tags back to none seen, %d + %d + %d remembered tags forgotten",
+         creality, snapmaker, qidi);
 }

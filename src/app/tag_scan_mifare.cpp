@@ -15,6 +15,7 @@
 #include "creality/creality_scan.h"
 #include "hardware/display_power.h"
 #include "hardware/sd_logger.h"
+#include "qidi/qidi_write.h"
 #include "services/breadcrumb.h"
 #include "services/location_state.h"
 #include "services/mifare_write.h"
@@ -40,6 +41,7 @@ static bool snapmaker_decoded = false;  // this placement read as a Snapmaker ta
 static bool foreign_probed = false;     // this placement had its one try with the other keys
 static int  bambu_refused_scans = 0;    // Bambu scans this placement the card itself refused
 static char cfs_checked_uid[24] = "";   // own CFS tag compared with Spoolman this placement
+static bool qidi_decoded = false;       // this placement read as a QIDI Box tag
 
 // A refusal alone does not tell a foreign key from a weak Bambu chip. On
 // 28.11.2026 a Bambu tag at the edge of the PN7160 field (38 mm) refused
@@ -65,6 +67,23 @@ static bool probeWithSnapmaker(TagFamily family) {
   return tagReadProbeAllowed(TAG_READ_SNAPMAKER);
 }
 
+// QIDI tags sit on the factory key: the try asks that key, on a tag not known
+// as anything else, while QIDI tags are automatic and none has been seen.
+static bool probeWithQidi(TagFamily family) {
+  if (family != TAG_FAMILY_UNKNOWN && family != TAG_FAMILY_NOT_CREALITY &&
+      family != TAG_FAMILY_QIDI) return false;
+  return tagReadProbeAllowed(TAG_READ_QIDI);
+}
+
+// A clean record for this UID, the way the blank branch below starts one: the
+// spool is looked up by the UID once the retries count as spent.
+static void cleanMifareRecord(const uint8_t *uid, const char *uid_str) {
+  memset(&g_tag, 0, sizeof(g_tag));
+  memcpy(g_tag.uid, uid, 4);
+  snprintf(g_tag.uid_str, sizeof(g_tag.uid_str), "%s", uid_str);
+  snprintf(g_tag.tray_uuid, sizeof(g_tag.tray_uuid), "%s", uid_str);
+}
+
 // The one try with the Creality and Snapmaker keys while they are automatic
 // and not seen yet (services/tag_read_rules.h): once per placement, only for
 // a card that turned the Bambu keys down itself on two scans, the first and
@@ -75,11 +94,11 @@ static bool probeWithSnapmaker(TagFamily family) {
 static bool foreignProbeDue(const uint8_t *uid, int bambu_blocks_read) {
   if (foreign_probed || bambu_blocks_read > 0) return false;
   if (bambu_refused_scans < FOREIGN_PROBE_AFTER_REFUSED_SCANS) return false;
-  if (creality_decoded || snapmaker_decoded || blank_mifare) return false;
+  if (creality_decoded || snapmaker_decoded || blank_mifare || qidi_decoded) return false;
   if (nfc_retry_count >= NFC_MAX_RETRIES) return false;
   if (secondTagExpectsBambu() || isSecondTagPopupOpen()) return false;
   const TagFamily family = tagFamilyGet(uid);
-  return probeWithCreality(family) || probeWithSnapmaker(family);
+  return probeWithCreality(family) || probeWithSnapmaker(family) || probeWithQidi(family);
 }
 
 // A key opened the tag: remembered for its UID, and looked up by it at once.
@@ -101,7 +120,7 @@ static void foreignProbe(uint8_t *uid, const char *uid_str) {
   foreign_probed = true;
   const unsigned long t0 = millis();
   const TagFamily family = tagFamilyGet(uid);
-  const char *creality = "-", *snapmaker = "-";
+  const char *creality = "-", *snapmaker = "-", *qidi = "-";
   bool settled = false;
   if (probeWithCreality(family)) {
     const CrealityScanResult r = probeCrealityTag(uid, 4);
@@ -116,8 +135,21 @@ static void foreignProbe(uint8_t *uid, const char *uid_str) {
     snapmaker = read ? "read" : "not opened";
     if (read) { snapmaker_decoded = true; foreignProbeSettled(uid, TAG_FAMILY_SNAPMAKER); }
   }
+  if (!settled && probeWithQidi(family)) {
+    const int f = mifareProbeFactory(uid, uid_str);
+    qidi = f == MIFARE_FACTORY_REFUSED ? "not opened" : "opened, no record";
+    if (f == MIFARE_FACTORY_OPENS) {
+      cleanMifareRecord(uid, uid_str);
+      if (qidiFillFromProbe(uid, uid_str)) {
+        qidi = "read";
+        qidi_decoded = true;
+        blank_mifare = true;   // on the factory key: kept on the reader like one
+        foreignProbeSettled(uid, TAG_FAMILY_QIDI);
+      }
+    }
+  }
   logSDf("NFC: %s refused the Bambu keys, one try with the other keys: Creality %s, "
-         "Snapmaker %s (%lu ms)", uid_str, creality, snapmaker, millis() - t0);
+         "Snapmaker %s, QIDI %s (%lu ms)", uid_str, creality, snapmaker, qidi, millis() - t0);
 }
 
 void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
@@ -178,6 +210,7 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
     bambu_refused_scans = 0;
     creality_decoded = false;
     blank_mifare = false;
+    qidi_decoded = false;
     cfs_checked_uid[0] = '\0';
     lv_label_set_text(lbl_nfc_dot, LV_SYMBOL_BULLET);
     lv_obj_set_style_text_color(lbl_nfc_dot, lv_color_hex(UI_COL_GOOD), 0);
@@ -215,7 +248,16 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
     if (g_creality_tags && family == TAG_FAMILY_NOT_CREALITY && !bambu_asked) {
       factory = mifareProbeFactory(uid, uid_str);
     }
-    if (g_creality_tags && family == TAG_FAMILY_BLANK) {
+    // QIDI tags open with the factory key, so a tag that may be one is asked
+    // that key first: a known QIDI tag always, an unknown one while QIDI tags
+    // are on and Creality's are not (with both on, Creality's key goes first
+    // and the factory key follows its refusal, below).
+    if (g_qidi_tags && !bambu_asked && factory == MIFARE_FACTORY_REFUSED &&
+        (family == TAG_FAMILY_QIDI ||
+         (!g_creality_tags && (family == TAG_FAMILY_UNKNOWN || family == TAG_FAMILY_NOT_CREALITY)))) {
+      factory = mifareProbeFactory(uid, uid_str);
+    }
+    if ((g_creality_tags || g_qidi_tags) && family == TAG_FAMILY_BLANK) {
       factory = mifareProbeFactory(uid, uid_str);
       // Only a tag that refused the factory key or showed data has
       // changed. One that opened and then did not read is the same
@@ -278,6 +320,13 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
       // as a CFS tag. The Bambu probe would refuse it too and knock it
       // off the reader (13.10.2026), so it is not run at all.
       blank_now = true;
+    } else if (g_qidi_tags && family == TAG_FAMILY_QIDI) {
+      // A known QIDI tag that did not open this time: weakly placed. A clean
+      // record; the retries below ask the factory key again, and when they
+      // run out the spool is still looked up by its UID.
+      memset(&g_tag, 0, sizeof(g_tag));
+      memcpy(g_tag.uid, uid, 4);
+      snprintf(g_tag.uid_str, sizeof(g_tag.uid_str), "%s", uid_str);
     } else if (g_snapmaker_tags && family == TAG_FAMILY_SNAPMAKER) {
       // Read as Snapmaker before: its own keys below, no Bambu probe
       // that can only be refused. A clean record for this UID, so the
@@ -318,6 +367,13 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
       snprintf(g_tag.tray_uuid, sizeof(g_tag.tray_uuid), "%s", uid_str);
       nfc_retry_count = NFC_MAX_RETRIES;
       last_nfc_check_ms = 0;
+      // Data under the factory key: a QIDI Box record, when QIDI tags are on.
+      if (g_qidi_tags && factory == MIFARE_FACTORY_OPENS && qidiFillFromProbe(uid, uid_str)) {
+        qidi_decoded = true;
+      } else if (factory == MIFARE_FACTORY_OPENS && family == TAG_FAMILY_QIDI) {
+        // Remembered as QIDI, but what is on it now is something else.
+        tagFamilySet(uid, TAG_FAMILY_UNKNOWN);
+      }
     }
     if (creality_decoded || blank_now) {
       // Already settled above.
@@ -370,6 +426,18 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
         nfc_retry_count = NFC_MAX_RETRIES;
         last_nfc_check_ms = 0;
       }
+    } else if (g_qidi_tags && tagFamilyGet(uid) == TAG_FAMILY_QIDI) {
+      // A known QIDI tag that did not open on its first try: the factory key
+      // again, not the Bambu scan.
+      const int f = mifareProbeFactory(uid, uid_str);
+      if (f != MIFARE_FACTORY_REFUSED) {
+        cleanMifareRecord(uid, uid_str);
+        blank_mifare = true;
+        if (f == MIFARE_FACTORY_OPENS && qidiFillFromProbe(uid, uid_str)) qidi_decoded = true;
+        else if (f == MIFARE_FACTORY_BLANK) tagFamilySet(uid, TAG_FAMILY_BLANK);
+        nfc_retry_count = NFC_MAX_RETRIES;
+        last_nfc_check_ms = 0;
+      }
     } else if (g_snapmaker_tags && tagFamilyGet(uid) == TAG_FAMILY_SNAPMAKER) {
       // The same for a known Snapmaker tag that did not read on its
       // first try: its own keys again, not the Bambu scan.
@@ -394,7 +462,8 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
     if (bambu_blocks_read > 0 || nfc_retry_count >= NFC_MAX_RETRIES) {
       TagSeen::note(uid_str, bambu_blocks_read > 0 ? "Bambu"
                              : creality_decoded    ? "Creality"
-                             : snapmaker_decoded   ? "Snapmaker" : "MIFARE",
+                             : snapmaker_decoded   ? "Snapmaker"
+                             : qidi_decoded        ? "QIDI" : "MIFARE",
                     // A sector that opened is enough, also between two
                     // retries: the UID is all a link needs.
                     bambu_blocks_read > 0 ? TV_BAMBU
@@ -457,15 +526,15 @@ void tagscan::tagScanMifare(uint8_t *uid, uint8_t uidLen) {
   // card had dropped off the reader, 13.10.2026) once the spool is put
   // back, and a blank tag linked from Spoolman's web page. Only while
   // the tag answers right now and nothing else holds the screen.
-  if (blank_mifare && g_creality_tags && sm_found && sm_id > 0 &&
+  if (blank_mifare && mifareWritesOn() && sm_found && sm_id > 0 &&
       strcmp(g_tag.uid_str, uid_str) == 0 && lookupWasFor(uid_str) &&
       tagFamilyGet(uid) == TAG_FAMILY_BLANK && !tagCfsAskedFor(uid_str) &&
       !lookupPending() && !isTagWritePopupOpen() && !isConfirmPopupOpen() &&
       !isSpoolFlowLinkEntryOpen() && !isSpoolFlowIdInputOpen() &&
       !isSecondTagPopupOpen() && strcmp(tagWriteState(), "pending") != 0) {
-    logSDf("Tag write: %s is blank and belongs to spool %d, offering Creality CFS",
-           uid_str, sm_id);
-    showTagWriteAskPopupFmt(sm_id, TAG_FMT_CREALITY);
+    logSDf("Tag write: %s is blank and belongs to spool %d, offering %s",
+           uid_str, sm_id, tagFormatLabel(mifareWriteFormat()));
+    showTagWriteAskPopupFmt(sm_id, mifareWriteFormat());
   }
   // A Creality tag the scales wrote themselves (its UID in the spool's
   // nfc_uid) whose spool has changed since - another colour, material

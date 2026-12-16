@@ -24,11 +24,23 @@ static constexpr uint8_t CFS_ASK_COUNT = sizeof(CFS_ASK_TITLE) / sizeof(CFS_ASK_
 
 static const char* jsBool(bool b) { return b ? "true" : "false"; }
 
+// The question's texts in the words of the format the scale writes now: the
+// QIDI Box asks the blank and the held question only, in its own words.
+static int askTitle(uint8_t i) {
+  if (mifareWriteFormat() == TAG_FMT_QIDI && i == CFS_ASK_BLANK) return STR_TW_QIDI_ASK_TITLE;
+  return CFS_ASK_TITLE[i];
+}
+static int askHint(uint8_t i) {
+  if (mifareWriteFormat() == TAG_FMT_QIDI && i == CFS_ASK_BLANK) return STR_TW_QIDI_ASK_HINT;
+  if (mifareWriteFormat() == TAG_FMT_QIDI && i == CFS_ASK_HELD) return STR_TW_QIDI_DATA_HINT;
+  return CFS_ASK_HINT[i];
+}
+
 // Only Creality tags being off stand between this MIFARE tag and the CFS
 // write: it is no Bambu or Snapmaker tag. Off, the Creality key is never
 // tried, so a CFS tag reads as nothing either.
 static bool cfsOnlySwitchedOff() {
-  if (g_creality_tags || tagCachedKindCode() != TAG_KIND_MIFARE) return false;
+  if (mifareWritesOn() || tagCachedKindCode() != TAG_KIND_MIFARE) return false;
   const char* f = tagCachedInfo()->fmt;
   return strcmp(f, "Bambu") != 0 && strcmp(f, "Snapmaker") != 0;
 }
@@ -63,7 +75,8 @@ String tagCfsPreviewJson(int spool_id) {
 }
 
 const char* tagCfsKindText() {
-  return T(cfsWritableOnReader() ? STR_W_TAG_KIND_CFS : STR_W_TAG_KIND_MIFARE);
+  if (!cfsWritableOnReader()) return T(STR_W_TAG_KIND_MIFARE);
+  return T(mifareWriteFormat() == TAG_FMT_QIDI ? STR_W_TAG_KIND_QIDI : STR_W_TAG_KIND_CFS);
 }
 
 bool tagCfsWrite(int spool_id, const String& uid, uint8_t asked) {
@@ -72,7 +85,7 @@ bool tagCfsWrite(int spool_id, const String& uid, uint8_t asked) {
            uid.c_str(), tagCachedUid()[0] ? tagCachedUid() : "none");
     return false;
   }
-  return tagLinkWriteRequest(spool_id, uid.c_str(), TAG_FMT_CREALITY, asked);
+  return tagLinkWriteRequest(spool_id, uid.c_str(), mifareWriteFormat(), asked);
 }
 
 bool tagCfsErase(const String& uid) {
@@ -89,9 +102,9 @@ static String askTextsJs() {
   for (uint8_t i = 0; i < CFS_ASK_COUNT; i++) {
     if (i) a += ',';
     a += '[';
-    a += jsStr(T(CFS_ASK_TITLE[i]));
+    a += jsStr(T(askTitle(i)));
     a += ',';
-    a += jsStr(T(CFS_ASK_HINT[i]));
+    a += jsStr(T(askHint(i)));
     a += ']';
   }
   return a + "]";
@@ -123,16 +136,19 @@ String tagCfsScript() {
   h += F(",off:");  h += offTextJs();
   h += F(",link:"); h += jsStr(T(STR_W_CFS_LINK_NOTE));
   h += F(",chg:");  h += jsStr(T(STR_W_CFS_CHANGED));
+  // The MIFARE format the list offers: its number in the dropdown and its name.
+  h += F(",f:'");   h += String((unsigned)mifareWriteFormat());
+  h += F("',n:");   h += jsStr(tagFormatLabel(mifareWriteFormat()));
   h += F("};"
          "let tgCfs={},tgCfsPrev=null,tgCfsKey='',tgCfsFmt='';"
-         "function cfsOn(){const s=document.getElementById('tg-fmt');return !!s&&s.value==='4';}"
+         "function cfsOn(){const s=document.getElementById('tg-fmt');return !!s&&s.value===CF.f;}"
          // The list offers CFS only while the tag on the reader can take it,
          // and starts on it then; the format chosen before comes back after.
          "function cfsOpt(){const s=document.getElementById('tg-fmt');if(!s)return false;"
-         "let o=s.querySelector('option[value=\"4\"]');"
-         "if(tgCfs.ok&&!o){o=document.createElement('option');o.value='4';o.textContent='Creality CFS';"
-         "s.appendChild(o);tgCfsFmt=s.value;s.value='4';return true;}"
-         "if(!tgCfs.ok&&o){const was=s.value==='4';o.remove();"
+         "let o=s.querySelector('option[value=\"'+CF.f+'\"]');"
+         "if(tgCfs.ok&&!o){o=document.createElement('option');o.value=CF.f;o.textContent=CF.n;"
+         "s.appendChild(o);tgCfsFmt=s.value;s.value=CF.f;return true;}"
+         "if(!tgCfs.ok&&o){const was=s.value===CF.f;o.remove();"
          "if(was){s.value=tgCfsFmt||s.options[0].value;return true;}}return false;}"
          // A CFS write binds the tag first, as on the device: the switch is on
          // and fixed while CFS is chosen, and back as it was afterwards.
@@ -155,7 +171,7 @@ String tagCfsScript() {
          "if(!p||p.id!==v||p.uid!==u){stat('bad',CF.chg,'');loadPreview();return;}"
          "if(!await ask(cfsQ(p.v,p.held),CF.b[p.v]||CF.b[0],p.v>0,'wr'))return;"
          "tlAsked='';tgWroteId=v;tgWroteAt=Date.now();tgT2Off=false;"
-         "fetch('/api/tag/write',{method:'POST',body:[v,4,1,u,p.v].join(',')})"
+         "fetch('/api/tag/write',{method:'POST',body:[v,CF.f,1,u,p.v].join(',')})"
          ".then(r=>r.json()).then(d=>{if(d.ok)stat('busy',M.queued,M.keep,true);else stat('bad',M.twref,'');})"
          ".catch(()=>{});after();}"
          "function cfsErase(){const u=tgUid;ask(M.eraseq,M.erase,true,'rm').then(ok=>{if(!ok)return;"

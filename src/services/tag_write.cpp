@@ -28,6 +28,8 @@
 #include "services/tag_pending.h"
 #include "services/tag_uid.h"
 #include "services/tag_write_internal.h"
+#include "services/tag_family.h"
+#include "services/user_options.h"
 
 using namespace tagw;
 
@@ -150,7 +152,7 @@ bool tagWriteRequestErase(const char* uid_expected) {
 
 bool tagWriteRequestCfs(int spool_id, const char* uid, bool overwrite, bool linked) {
   if (!uid || strlen(uid) != TAG_UID_STR_LEN_MIFARE) return false;
-  if (!tagWriteRequest(spool_id, TAG_FMT_CREALITY, false)) return false;
+  if (!tagWriteRequest(spool_id, (TagFormat)mifareWriteFormat(), false)) return false;
   snprintf(pending_uid, sizeof(pending_uid), "%s", uid);
   pending_web_cfs   = true;
   pending_overwrite = overwrite;
@@ -205,6 +207,7 @@ const char* tagFormatLabel(uint8_t fmt) {
     case TAG_FMT_ERASE:     return "erase";
     case TAG_FMT_CREALITY:  return "Creality CFS";
     case TAG_FMT_TIGERTAG:  return "TigerTag";
+    case TAG_FMT_QIDI:      return "QIDI Box";
     default:                return "OpenSpool";
   }
 }
@@ -471,6 +474,10 @@ void tagWriteMifareTarget(const char* uid_str, void (*wait)(int phase, int secon
 
 bool tagFormatIsMifare(uint8_t fmt) { return mifareFormatFor(fmt) != nullptr; }
 
+uint8_t mifareWriteFormat() { return g_qidi_tags ? TAG_FMT_QIDI : TAG_FMT_CREALITY; }
+
+bool mifareWritesOn() { return g_qidi_tags || g_creality_tags; }
+
 bool tagCrealityCheck(int spool_id, const char* uid_str, bool* own, bool* differs,
                       bool* serial_only) {
   *own = false;
@@ -599,10 +606,15 @@ bool tagWriteSpoolNow(int spool_id, TagFormat fmt) {
 }
 
 // An erase asked for a 4 byte tag: sector 1 emptied through mifareErase(),
-// keys left as they are. The one MIFARE format the scale writes is CFS, so
-// that is the sector and key it empties.
+// keys left as they are. A tag remembered as QIDI's gets the QIDI job (block
+// 4, factory key), every other one the CFS job (sector 1, Creality's key).
 static void eraseMifareTag() {
-  const MifareFormat* mf = mifareFormatFor(TAG_FMT_CREALITY);
+  unsigned b[4];
+  uint8_t eu[4] = {0};
+  const bool has_uid = sscanf(pending_uid, "%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3]) == 4;
+  if (has_uid) for (int i = 0; i < 4; i++) eu[i] = (uint8_t)b[i];
+  const bool qidi = has_uid && tagFamilyGet(eu) == TAG_FAMILY_QIDI;
+  const MifareFormat* mf = mifareFormatFor(qidi ? TAG_FMT_QIDI : TAG_FMT_CREALITY);
   MifareWriteJob job;
   uint8_t uid[4];
   MifareWriteResult r = MIFARE_WRITE_FAILED;

@@ -5015,6 +5015,27 @@ const char* const STRINGS[][3] = {
   { "%d von %d Spulen gezeigt - fehlt eine? Per Spool-ID verknüpfen",
     "%d of %d spools shown - missing one? Use Spool-ID",
     "%d bobines sur %d affichées - absente ? Liez-la par son ID" },  // STR_LIST_SHOWN_OF
+  { "Als QIDI-Box-Tag schreiben?",
+    "Write as a QIDI Box tag?",
+    "Écrire en tag QIDI Box ?" },  // STR_TW_QIDI_ASK_TITLE
+  { "Der leere Tag bekommt die Daten dieser Spule, damit die QIDI Box sie erkennt.",
+    "The blank tag gets this spool's data, so the QIDI Box recognises it.",
+    "Le tag vierge reçoit cette bobine : la QIDI Box la reconnaîtra." },  // STR_TW_QIDI_ASK_HINT
+  { "Er enthält %s. Überschreiben macht ihn zum QIDI-Box-Tag dieser Spule, die alten Daten sind dann weg.",
+    "It holds %s. Overwriting makes it this spool's QIDI Box tag, and the old data is gone.",
+    "Il contient %s. L'écraser en fait le tag QIDI Box de cette bobine, et les anciennes données sont perdues." },  // STR_TW_QIDI_DATA_HINT
+  { "einen QIDI-Box-Eintrag (%s)",
+    "a QIDI Box record (%s)",
+    "des données QIDI (%s)" },  // STR_TW_QIDI_DATA
+  { "MIFARE Classic, als QIDI Box beschreibbar",
+    "MIFARE Classic, writable as QIDI Box",
+    "MIFARE Classic, inscriptible en QIDI Box" },  // STR_W_TAG_KIND_QIDI
+  { "QIDI Box",
+    "QIDI Box",
+    "QIDI Box" },  // STR_TR_ROW_QIDI
+  { "Liest QIDI-Box-Tags (Q2, Plus4, Max4 mit Box): Material und Farbe, und bei Tags einer Waage die Spulen-ID. Bietet an, einen leeren MIFARE-Tag mit den Daten der Spule zu beschreiben, damit die QIDI Box ihn erkennt - solange das an ist, statt Creality CFS. Der Tag behält den Werksschlüssel, so wie die Box ihn liest.",
+    "Reads QIDI Box tags (Q2, Plus4, Max4 with the Box): material and colour, and the spool id on a tag a scale wrote. Offers to write a blank MIFARE tag with the spool's data so the Box recognises it - while this is on, in place of Creality CFS. The tag keeps its factory key, which is what the Box reads it with.",
+    "Lit les tags QIDI Box (Q2, Plus4, Max4 avec la Box) : matière et couleur, et l'ID de bobine sur un tag écrit par une balance. Propose d'écrire un tag MIFARE vierge avec les données de la bobine pour que la Box le reconnaisse - tant que c'est activé, à la place de Creality CFS. Le tag garde sa clé d'usine, celle avec laquelle la Box le lit." },  // STR_W_QIDI_HINT
 };
 
 StringID tagWriteResultString(uint8_t code) {
