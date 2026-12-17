@@ -20,6 +20,8 @@ bool pn7160OnBus(TwoWire* wire);
 bool pn7160Begin(TwoWire* wire, uint32_t* firmware_version);
 bool pn7160Reinit(uint32_t* firmware_version);
 bool pn7160Ping();
+// Starts discovery again unless a tag is selected. False when the chip refuses.
+bool pn7160Rearm();
 
 // The tag in the field, if any, with its technology (NFC_TECH_A/NFC_TECH_V).
 // Never waits past timeout_ms; with discovery already running and nothing

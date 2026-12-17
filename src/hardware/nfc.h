@@ -31,8 +31,9 @@ bool nfcChipOnBus(TwoWire& wire);
 bool nfcHardwareBegin(TwoWire* wire, int8_t reset_pin, int8_t irq_pin,
                       uint32_t* firmware_version = nullptr);
 bool nfcHardwarePing();
-// Gives a reader that answers the ping its start set-up again (PN532: SAMConfig),
-// for one that lost power for a moment. False when it does not take it.
+// Gives a reader that answers the ping its start set-up again (PN532: SAMConfig,
+// PN7160: discovery), for one that lost power for a moment or stopped looking
+// for tags. False when it does not take it.
 bool nfcHardwareRearm();
 bool nfcHardwareReinit(uint32_t* firmware_version = nullptr);
 // What a uid buffer handed to nfcReadPassiveTarget() has to hold. ISO 14443-3A

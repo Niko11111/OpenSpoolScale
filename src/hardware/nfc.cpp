@@ -40,7 +40,7 @@ bool nfcHardwarePing() {
 
 // A PN7160 is not known to lose anything this way, so it has nothing to redo.
 bool nfcHardwareRearm() {
-  if (s_chip == NFC_CHIP_PN7160) return true;
+  if (s_chip == NFC_CHIP_PN7160) return pn7160Rearm();
   return pn532Rearm();
 }
 

@@ -27,10 +27,7 @@
 
 #include <string.h>
 
-#include <driver/gpio.h>
-
 #include "app_config.h"
-#include "hardware/i2c_scan.h"
 #include "hardware/nfc.h"
 #include "hardware/nfc_rf_counts.h"
 #include "hardware/pins.h"
@@ -159,16 +156,6 @@ const uint8_t CMD_SET_DISCOVERY_PERIOD[] = {0x20, 0x02, 0x05, 0x01, 0x00, 0x02, 
 // VEN timing as the library's hardwareReset() has it.
 constexpr uint16_t VEN_LOW_MS          = 5;
 constexpr uint16_t VEN_SETTLE_MS       = 5;
-// VEN high to the first probe. The library allows 5 ms; unmeasured on our
-// boards, so twice that.
-constexpr uint16_t PROBE_SETTLE_MS     = 10;
-// Pad drive while the probe drives VEN high. On scales built before September
-// 2026 pin 7 meets an output of the PN532 module (hardware/pins.h); when that
-// PN532 is broken, unplugged or hung, the probe drives against it. The weakest
-// step (about 5 mA instead of about 20 mA) is still plenty for a CMOS input
-// like VEN. The default step comes back after the probe, either way.
-constexpr gpio_drive_cap_t PROBE_VEN_DRIVE   = GPIO_DRIVE_CAP_0;
-constexpr gpio_drive_cap_t DEFAULT_PIN_DRIVE = GPIO_DRIVE_CAP_2;
 // An NCI chip waking from standby may refuse its address (NXP's Linux driver
 // retries for the same reason, after a longer pause), so every write and probe
 // gets three goes. Unmeasured: the verbose log counts the retries.
@@ -314,6 +301,12 @@ static void trackRfState() {
   } else if (isMsg(NCI_MT_NTF, GID_RF, OID_RF_DEACTIVATE) && s_frame_len > NCI_HDR) {
     s_state = (s_frame[DEACTIVATE_TYPE_AT] == DEACTIVATE_TO_DISCOVERY) ? RfState::Discovery
                                                                        : RfState::Idle;
+  } else if (isMsg(NCI_MT_NTF, GID_RF, OID_RF_DISCOVER)) {
+    // The chip stopped polling and waits for the host to pick a tag from its
+    // list. Read on the way to another answer (a ping), the list is lost:
+    // Idle makes the next poll start discovery anew instead of waiting for a
+    // chip that waits for us.
+    s_state = RfState::Idle;
   }
 }
 
@@ -460,51 +453,6 @@ static const char* bringUp() {
   return nullptr;
 }
 
-static bool answersOnBus(TwoWire* wire) {
-  for (uint8_t i = 0; i < BUS_TRIES; i++) {
-    if (i2cPresent(*wire, I2C_ADDR_PN7160)) return true;
-    delay(BUS_RETRY_MS);
-  }
-  return false;
-}
-
-bool pn7160OnBus(TwoWire* wire) { return wire && answersOnBus(wire); }
-
-// Drives VEN high at PROBE_VEN_DRIVE and asks for the chip once. Set after
-// pinMode(), which rewrites the pin's configuration. The level goes high
-// before the pin becomes an output, so the moment until the weak step holds
-// drives the level an idle PN532 output holds too. A PN7160 that answered
-// keeps VEN high at the default drive; otherwise the pin is an input again
-// before the drive goes back up.
-static bool probeWithWeakDrive(TwoWire* wire) {
-  const gpio_num_t ven = (gpio_num_t)hw_pins::NFC_VEN;
-  gpio_set_level(ven, 1);
-  pinMode(hw_pins::NFC_VEN, OUTPUT);
-  gpio_set_drive_capability(ven, PROBE_VEN_DRIVE);
-  gpio_drive_cap_t applied = DEFAULT_PIN_DRIVE;
-  gpio_get_drive_capability(ven, &applied);
-  logSDf("NFC: PN7160 probe drives pin 7 at drive step %d", (int)applied);
-  digitalWrite(hw_pins::NFC_VEN, HIGH);
-  delay(PROBE_SETTLE_MS);
-  const bool found = answersOnBus(wire);
-  if (!found) pinMode(hw_pins::NFC_VEN, INPUT);
-  gpio_set_drive_capability(ven, DEFAULT_PIN_DRIVE);
-  return found;
-}
-
-bool pn7160Probe(TwoWire* wire) {
-  if (!wire) return false;
-  // Pin 7 may still be wired the old PN532 way, to a module output
-  // (hardware/pins.h). A pull-up never fights that, and may already be enough
-  // for VEN; driving the pin comes second, for the length of one probe.
-  pinMode(hw_pins::NFC_VEN, INPUT_PULLUP);
-  delay(PROBE_SETTLE_MS);
-  if (answersOnBus(wire)) return true;
-  if (probeWithWeakDrive(wire)) return true;
-  pinMode(hw_pins::NFC_VEN, INPUT);
-  return false;
-}
-
 bool pn7160Begin(TwoWire* wire, uint32_t* firmware_version) {
   if (!s_lib) {
     // Four arguments always: the short form picks the PN7150 code paths.
@@ -568,6 +516,20 @@ static bool rediscover(uint32_t deadline_ms) {
   return startDiscovery(deadline_ms);
 }
 
+// A chip that answers the ping may still have stopped looking for tags: on
+// 17.12.2026, with two OpenPrintTags in the field, it reported neither a tag
+// nor an error any more while the driver took discovery for running, and no
+// ping could tell. Starting discovery again costs two commands. A tag that is
+// selected proves the reader works and is left alone.
+bool pn7160Rearm() {
+  if (!s_lib || s_state == RfState::Off) return false;
+  if (s_state == RfState::Active) return true;
+  // Each command its own time: in discovery the first may be answered only
+  // after the current poll phase. Refused when already idle, which is fine.
+  deactivate(DEACTIVATE_TO_IDLE, deadlineIn(CTRL_TIMEOUT_MS));
+  return startDiscovery(deadlineIn(CTRL_TIMEOUT_MS));
+}
+
 // Several tags in the field: the chip lists them (RF_DISCOVER_NTF, whose last
 // byte says whether more follow) and waits for the host to pick one. The first
 // is taken, as the PN532 takes the first it finds. Until the activation comes
@@ -589,7 +551,11 @@ static void selectDiscovered(uint32_t deadline_ms) {
 static void collectActivation(uint32_t deadline_ms) {
   for (uint8_t i = 0; i < FRAMES_PER_WAIT_MAX && s_state != RfState::Active &&
                       readFrame(deadline_ms); i++) {
-    if (isMsg(NCI_MT_NTF, GID_RF, OID_RF_DISCOVER)) selectDiscovered(deadline_ms);
+    if (!isMsg(NCI_MT_NTF, GID_RF, OID_RF_DISCOVER)) continue;
+    // A poll of running discovery comes with no time left. The rest of the
+    // list, the selection and the activation each take a few ms.
+    deadline_ms = deadlineIn(CTRL_TIMEOUT_MS);
+    selectDiscovered(deadline_ms);
   }
 }
 

@@ -306,6 +306,10 @@ static void tagScanNoTag() {
       logSDf("NFC: tag removed after %u ms (%s)",
              (unsigned)(millis() - first_miss_ms),
              weight_gone ? "weight gone" : "grace period over");
+      // Not left to the watchdog, which comes by after 30 s: the next spool is
+      // put down within seconds.
+      if (nfcChip() == NFC_CHIP_PN7160 && !nfcHardwareRearm())
+        logSD("NFC: discovery did not restart after the removal, the next poll tries again");
       nfc_fast_polls = 0;
       tag_present = false;
       tag_absent_since_ms = millis();
