@@ -32,7 +32,7 @@ static bool brandDiffers(const char* tag, const char* spool) {
 }
 
 static bool colorDiffers(const FilamentLook& tag, const FilamentLook& spool) {
-  if (!tag.has_color || !spool.has_color || (!spool.r && !spool.g && !spool.b)) return false;
+  if (!tag.has_color || !spool.has_color) return false;
   return abs(tag.r - spool.r) + abs(tag.g - spool.g) + abs(tag.b - spool.b) >
          FILAMENT_COLOR_DIST_MAX;
 }

@@ -36,6 +36,6 @@ struct FilamentLook {
 //  - material by family where both are known, so "PLA" and "PLA Basic" agree
 //  - brand with the maker's short name resolved ("AC" is Anycubic); a spool
 //    of "Generic" names no brand
-//  - colour by distance. A black spool is left alone: a spool without a
-//    colour reads as black here.
+//  - colour by distance, only where both have one (has_color). A caller
+//    whose records show a missing colour as black or grey says so there.
 bool filamentDiffers(const FilamentLook& tag, const FilamentLook& spool);

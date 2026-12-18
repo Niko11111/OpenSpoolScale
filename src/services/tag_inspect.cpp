@@ -445,7 +445,9 @@ bool tagDiffersFromSpool(int spool_id, TagFormat fmt, TagInfo *want) {
 
   const FilamentLook on_tag = { have->brand, have->material, have->has_color,
                                 have->r, have->g, have->b };
-  const FilamentLook of_spool = { want->brand, want->material, want->has_color,
+  // A spool without a colour comes out of the record black.
+  const bool spool_color = want->has_color && (want->r || want->g || want->b);
+  const FilamentLook of_spool = { want->brand, want->material, spool_color,
                                   want->r, want->g, want->b };
   return filamentDiffers(on_tag, of_spool);
 }

@@ -24,5 +24,11 @@ bool crealityBuildJob(JsonObjectConst spool, int spool_id, MifareWriteJob* job,
                       char* text, size_t text_len);
 void crealityWritten(const uint8_t uid[4], const char* text);
 
+// The job for an original tag that keeps the maker's record and only gets the
+// spool id as its serial (crealityRecordWithSerial()). on_tag: the record as
+// last read from that tag.
+bool crealitySpoolIdJob(const char on_tag[41], int spool_id, MifareWriteJob* job,
+                        char* text, size_t text_len);
+
 // The CFS sector with its key, for mifareErase(): no spool, no record.
 void crealityEraseJob(MifareWriteJob* job);

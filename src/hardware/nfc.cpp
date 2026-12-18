@@ -38,7 +38,7 @@ bool nfcHardwarePing() {
   return pn532Ping();
 }
 
-// A PN7160 is not known to lose anything this way, so it has nothing to redo.
+// A PN7160 gets its discovery started again, which it can stop without losing power.
 bool nfcHardwareRearm() {
   if (s_chip == NFC_CHIP_PN7160) return pn7160Rearm();
   return pn532Rearm();

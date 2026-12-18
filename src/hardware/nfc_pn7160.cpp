@@ -157,8 +157,8 @@ const uint8_t CMD_SET_DISCOVERY_PERIOD[] = {0x20, 0x02, 0x05, 0x01, 0x00, 0x02, 
 constexpr uint16_t VEN_LOW_MS          = 5;
 constexpr uint16_t VEN_SETTLE_MS       = 5;
 // An NCI chip waking from standby may refuse its address (NXP's Linux driver
-// retries for the same reason, after a longer pause), so every write and probe
-// gets three goes. Unmeasured: the verbose log counts the retries.
+// retries for the same reason, after a longer pause), so every write gets three
+// goes, as the probe in nfc_pn7160_probe.cpp does. Unmeasured: the verbose log counts the retries.
 constexpr uint8_t  BUS_TRIES           = 3;
 constexpr uint16_t BUS_RETRY_MS        = 10;
 // Every loop that reads frames stops after this many: readFrame() still reads

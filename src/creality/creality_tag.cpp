@@ -16,6 +16,11 @@ static constexpr int CFS_SERIAL_RANGE = 1000000;
 // Creality's own sample record, and mid grey.
 static const char CFS_FALLBACK_DATE[]  = "AB124";
 static const char CFS_FALLBACK_COLOR[] = "808080";
+// Where the serial sits in the 40 characters: date(5) vendor(4) batch(2)
+// filament(6) "0"+colour(7) length(4), then serial(6) and "000000".
+static constexpr size_t CFS_RECORD_CHARS  = 40;
+static constexpr size_t CFS_SERIAL_AT     = 28;
+static constexpr size_t CFS_SERIAL_DIGITS = 6;
 
 // Both keys are the ones Creality's firmware and every community writer use
 // (CFS RFID app, CFTag, K2-RFID). They are not secrets of this project.
@@ -381,6 +386,15 @@ void crealityLengthCodeFor(float net_g, char out[5]) {
     if (d < best_d) { best_d = d; best = b.code; }
   }
   snprintf(out, 5, "%s", best);
+}
+
+bool crealityRecordWithSerial(const char* rec40, int spool_id, char out[41]) {
+  if (!rec40 || strlen(rec40) != CFS_RECORD_CHARS || spool_id <= 0) return false;
+  memcpy(out, rec40, CFS_RECORD_CHARS + 1);
+  char serial[CFS_SERIAL_DIGITS + 1];
+  snprintf(serial, sizeof(serial), "%06d", spool_id % CFS_SERIAL_RANGE);
+  memcpy(out + CFS_SERIAL_AT, serial, CFS_SERIAL_DIGITS);
+  return true;
 }
 
 bool crealityBuildRecord(const CrealityRecordIn& in, char out[41]) {

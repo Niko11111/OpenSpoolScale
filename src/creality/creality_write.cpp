@@ -54,13 +54,9 @@ void crealityEraseJob(MifareWriteJob* job) {
   job->family        = TAG_FAMILY_CREALITY;
 }
 
-bool crealityBuildJob(JsonObjectConst sp, int spool_id, MifareWriteJob* job,
-                      char* text, size_t text_len) {
-  char rec[41];
+static bool jobForRecord(const char rec[41], MifareWriteJob* job, char* text, size_t text_len) {
   uint8_t cipher[MIFARE_DATA_BLOCKS_MAX * MIFARE_BLOCK_BYTES];
-  if (!crealityRecordForSpool(sp, spool_id, rec) || !crealityEncryptRecord(rec, cipher)) {
-    return false;
-  }
+  if (!crealityEncryptRecord(rec, cipher)) return false;
   crealityEraseJob(job);
   memcpy(job->data, cipher, sizeof(cipher));
   job->set_trailer   = true;
@@ -68,6 +64,18 @@ bool crealityBuildJob(JsonObjectConst sp, int spool_id, MifareWriteJob* job,
   job->pad_byte      = CFS_PAD_BYTE;
   snprintf(text, text_len, "%.40s", rec);
   return true;
+}
+
+bool crealityBuildJob(JsonObjectConst sp, int spool_id, MifareWriteJob* job,
+                      char* text, size_t text_len) {
+  char rec[41];
+  return crealityRecordForSpool(sp, spool_id, rec) && jobForRecord(rec, job, text, text_len);
+}
+
+bool crealitySpoolIdJob(const char on_tag[41], int spool_id, MifareWriteJob* job,
+                        char* text, size_t text_len) {
+  char rec[41];
+  return crealityRecordWithSerial(on_tag, spool_id, rec) && jobForRecord(rec, job, text, text_len);
 }
 
 void crealityWritten(const uint8_t uid[4], const char* text) {

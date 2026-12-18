@@ -35,7 +35,13 @@ int main() {
   assert(!filamentDiffers(look("", "PETG", 0xFFFFFF), look("ColorFabb", "PETG", 0xFFFFFF)));
   assert(!filamentDiffers(look("eSUN", "PLA", 0), look("Generic", "PLA", 0)));
   assert(!filamentDiffers(look("eSUN", "", 0), look("eSUN", "PLA", 0)));
-  assert(!filamentDiffers(look("", "PLA", 0xFF0000), look("", "PLA", 0x000000)));
+  FilamentLook no_color = look("", "PLA", 0);
+  no_color.has_color = false;
+  assert(!filamentDiffers(look("", "PLA", 0xFF0000), no_color));
+
+  // Black is a colour: a red Creality tag on a spool refilled with black
+  // (17.12.2026, the rule skipped every black spool).
+  assert(filamentDiffers(look("Creality", "PLA", 0xFF0000), look("Creality", "PLA", 0x000000)));
 
   // The colour threshold: 120 is the same, 121 is not.
   assert(!filamentDiffers(look("", "PLA", 0x000001 + (120 << 8)), look("", "PLA", 0x000001)));

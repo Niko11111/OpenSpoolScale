@@ -57,6 +57,7 @@ static char     s_cfs_asked_uid[24] = "";
 // 3 = spool id onto an original tag, CFS_VARIANT_HELD = factory key with data.
 static uint8_t  s_cfs_variant = 0;
 #define CFS_VARIANT_HELD  CFS_ASK_HELD
+#define CFS_VARIANT_SPOOL_ID  3
 // What that card holds, said in the question: "an unfinished CFS record (PLA,
 // #1144BB)", "the text \"ACCESS 0815\"".
 static char     s_held_desc[96] = "";
@@ -81,7 +82,8 @@ static void cfsWaitNotice(int phase, int seconds_left) {
 
 static void armCfsTarget() {
   if (tagFormatIsMifare(s_write_fmt))
-    tagWriteMifareTarget(s_cfs_asked_uid, cfsWaitNotice, s_cfs_variant != 0);
+    tagWriteMifareTarget(s_cfs_asked_uid, cfsWaitNotice, s_cfs_variant != 0,
+                         s_cfs_variant == CFS_VARIANT_SPOOL_ID);
 }
 
 bool tagCfsAskedFor(const char *uid) {
@@ -377,7 +379,7 @@ void showTagWriteAskPopupFmt(int spool_id, uint8_t fmt, uint8_t variant) {
     buildAsk(STR_TW_CFS_UPD_TITLE, STR_TW_CFS_UPD_HINT, STR_TW_BTN_REWRITE, STR_TW_BTN_SKIP);
   else if (fmt == TAG_FMT_CREALITY && variant == 2)
     buildAsk(STR_TW_CFS_OVR_TITLE, STR_TW_CFS_OVR_HINT, STR_TW_BTN_REWRITE, STR_TW_BTN_SKIP);
-  else if (fmt == TAG_FMT_CREALITY && variant == 3)
+  else if (fmt == TAG_FMT_CREALITY && variant == CFS_VARIANT_SPOOL_ID)
     buildAsk(STR_TW_CFS_SID_TITLE, STR_TW_CFS_SID_HINT, STR_TW_BTN_REWRITE, STR_TW_BTN_SKIP);
   else if (fmt == TAG_FMT_CREALITY && variant == CFS_VARIANT_HELD)
     buildAsk(STR_TW_CFS_DATA_TITLE, STR_TW_CFS_DATA_HINT, STR_TW_BTN_OVERWRITE, STR_TW_BTN_SKIP);

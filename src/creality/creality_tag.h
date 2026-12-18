@@ -65,6 +65,11 @@ bool crealityParseRecord(const char* rec40, CrealityTag* out);
 //  The serial is the backend spool id, which is what CFSync links by.
 // ============================================================
 
+// The record of an original tag with only its serial replaced by the spool
+// id, for CFSync: filament, colour, length and date stay the maker's. False
+// for anything but a 40 character record or a spool id below 1.
+bool crealityRecordWithSerial(const char* rec40, int spool_id, char out[41]);
+
 struct CrealityRecordIn {
   const char* vendor;    // "Sunlu", "Creality" - picks branded products
   const char* name;      // filament name, "Hyper PLA", "Matte PLA"

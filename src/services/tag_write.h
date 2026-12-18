@@ -86,7 +86,10 @@ void tagWriteSetProgress(TagWriteProgressFn fn);
 // write and then forgotten.
 // overwrite: the tag may already carry the format (an own tag whose spool
 // changed, or an original on a refilled spool); only on an explicit answer.
-void tagWriteMifareTarget(const char* uid_str, void (*wait)(int phase, int seconds_left), bool overwrite = false);
+// spool_id_only: Creality, the original's record stays and only its serial
+// becomes the spool id (crealitySpoolIdJob()).
+void tagWriteMifareTarget(const char* uid_str, void (*wait)(int phase, int seconds_left),
+                          bool overwrite = false, bool spool_id_only = false);
 
 // True for the formats written to a 4 byte MIFARE Classic tag.
 bool tagFormatIsMifare(uint8_t fmt);

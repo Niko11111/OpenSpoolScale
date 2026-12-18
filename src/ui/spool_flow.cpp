@@ -3836,10 +3836,12 @@ void handleSpoolFlowDeferredActions() {
       CrealityCheck check;
       if (tagCrealityCheck(id, g_tag.uid_str, &check) && check.differs) {
         if (check.own)                 showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, 1);
-        else if (check.serial_only)    showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, 3);
         // An original is only offered for an overwrite on a refilled spool.
         else if (check.other_filament) showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, 2);
-        else logSDf("Tag: the Creality tag agrees with spool %d, not asking", id);
+        // Otherwise it describes the spool and only lacks the spool id CFSync
+        // links by, even when its filament code differs (Hyper PLA on a spool
+        // called "Hyper 9E007E"). The answer writes nothing but the id.
+        else                           showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY, 3);
       }
     }
     else if (tagwrite_after_link_fmt == TAG_FMT_CREALITY)  showTagWriteAskPopupFmt(id, TAG_FMT_CREALITY);

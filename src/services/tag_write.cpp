@@ -462,13 +462,16 @@ static bool         s_mf_has_expect = false;
 static uint8_t      s_mf_expect[4];
 static MifareWaitFn s_mf_wait = nullptr;
 static bool         s_mf_overwrite = false;
+static bool         s_mf_spool_id_only = false;
 
-void tagWriteMifareTarget(const char* uid_str, void (*wait)(int phase, int seconds_left), bool overwrite) {
+void tagWriteMifareTarget(const char* uid_str, void (*wait)(int phase, int seconds_left), bool overwrite,
+                          bool spool_id_only) {
   unsigned b[4];
   s_mf_has_expect = uid_str && sscanf(uid_str, "%2x:%2x:%2x:%2x", &b[0], &b[1], &b[2], &b[3]) == 4;
   if (s_mf_has_expect) for (int i = 0; i < 4; i++) s_mf_expect[i] = (uint8_t)b[i];
   s_mf_wait = wait;
   s_mf_overwrite = overwrite;
+  s_mf_spool_id_only = spool_id_only;
 }
 
 bool tagFormatIsMifare(uint8_t fmt) { return mifareFormatFor(fmt) != nullptr; }
@@ -481,9 +484,12 @@ static bool crealityOtherFilament(const char on_tag[41], const char want[41], Js
   const bool maker = have.brand && strcmp(have.brand, "Generic") != 0;
   const FilamentLook tag = { maker ? have.brand : "", have.material,
                              have.has_color, have.r, have.g, have.b };
+  // The record shows a spool without a colour as grey; black is black here.
+  const char* color_hex = sp["filament"]["color_hex"] | "";
   const FilamentLook of_spool = { sp["filament"]["vendor"]["name"] | "",
                                   sp["filament"]["material"] | "",
-                                  spool.has_color, spool.r, spool.g, spool.b };
+                                  spool.has_color && color_hex[0] != '\0',
+                                  spool.r, spool.g, spool.b };
   return filamentDiffers(tag, of_spool);
 }
 
@@ -549,6 +555,22 @@ static void dropMifareTarget() {
   s_mf_has_expect = false;
   s_mf_wait = nullptr;
   s_mf_overwrite = false;
+  s_mf_spool_id_only = false;
+}
+
+// The record for the job. Only the spool id onto an original: built from what
+// that very tag held when it was read, never from the spool, so the maker's
+// filament stays on it. Without that record nothing is written.
+static bool buildMifareJob(const MifareFormat* mf, JsonObjectConst sp, int spool_id,
+                           MifareWriteJob* job, char text[MIFARE_RECORD_TEXT_BYTES]) {
+  if (!mf) return false;
+  if (!s_mf_spool_id_only) return mf->build(sp, spool_id, job, text, MIFARE_RECORD_TEXT_BYTES);
+  char on_tag[41];
+  if (!s_mf_has_expect || !crealityLastRecord(s_mf_expect, on_tag)) {
+    logSD("CFS write: the original's record is no longer known, nothing written");
+    return false;
+  }
+  return crealitySpoolIdJob(on_tag, spool_id, job, text, MIFARE_RECORD_TEXT_BYTES);
 }
 
 static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_len) {
@@ -565,9 +587,10 @@ static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_le
     return false;
   }
   JsonObjectConst sp = doc.as<JsonObjectConst>();
+  const bool spool_id_only = s_mf_spool_id_only;   // the target is dropped before the end
   MifareWriteJob job;
   char text[MIFARE_RECORD_TEXT_BYTES];
-  if (!mf || !mf->build(sp, spool_id, &job, text, sizeof(text))) {
+  if (!buildMifareJob(mf, sp, spool_id, &job, text)) {
     dropMifareTarget();
     finish("error", "Could not build a record for this spool", TW_ERR_WRITE);
     return false;
@@ -584,7 +607,10 @@ static bool writeMifareJob(int spool_id, uint8_t fmt, char *name, size_t name_le
   if (!mifareResultReported(r, fmt)) return false;
   mf->written(uid, text);
   // Ours from now on: either scale may write it again when the spool changes.
-  spoolNfcUidAdd(spool_id, sp["extra"]["nfc_uid"] | (const char*)nullptr, uid);
+  // Not an original that only got the spool id: its record is still the
+  // maker's, and as one of ours it would be offered for an update at every
+  // placement, which would write the spool's record over the maker's.
+  if (!spool_id_only) spoolNfcUidAdd(spool_id, sp["extra"]["nfc_uid"] | (const char*)nullptr, uid);
   const char *n = sp["filament"]["name"] | "";
   snprintf(name, name_len, "%s", n[0] ? n : "spool");
   return true;
