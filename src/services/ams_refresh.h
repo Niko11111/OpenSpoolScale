@@ -61,7 +61,7 @@ static inline bool amsTraySame(const AmsSlotTray& a, const AmsSlotTray& b) {
          strcmp(a.color_name, b.color_name) == 0 && strcmp(a.backup_of, b.backup_of) == 0;
 }
 
-// The unit header's right hand side: climate and a drying cycle.
+// The unit header's right hand side: climate and how far a drying cycle got.
 static inline bool amsUnitHeaderSame(const AmsSlotUnit& a, const AmsSlotUnit& b) {
   return a.humidity == b.humidity && a.humidity_is_level == b.humidity_is_level &&
          a.temp_c10 == b.temp_c10 && a.drying == b.drying &&
@@ -81,9 +81,11 @@ static inline bool amsChamberSame(const AmsSlotUnit& a, const AmsSlotUnit& b) {
 
 // The unit's place in the grid, its name, its chamber and its bays.
 static inline bool amsUnitGridSame(const AmsSlotUnit& a, const AmsSlotUnit& b) {
+  // A cycle starting or ending puts a frame around the unit's bays or takes
+  // it away (ams_view.cpp), which only the grid can lay out.
   if (a.ams_id != b.ams_id || a.tray_count != b.tray_count || a.model != b.model ||
       a.is_ext != b.is_ext || a.is_ht != b.is_ht || strcmp(a.label, b.label) != 0 ||
-      !amsChamberSame(a, b)) {
+      a.drying != b.drying || !amsChamberSame(a, b)) {
     return false;
   }
   for (uint8_t t = 0; t < a.tray_count && t < AMS_MAX_TRAYS; t++) {

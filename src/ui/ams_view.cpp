@@ -25,6 +25,7 @@
 #include "ui/navigation.h"
 #include "ui/theme.h"
 #include "ui/ams_rack.h"
+#include "ui/icons.h"
 #include "ui/ui_common.h"
 
 // Last, and after everything that pulls in ArduinoJson: its template
@@ -56,6 +57,9 @@
 #define AMSV_FEED_EXTRA   8
 #define AMSV_FEED_FILLET  4   // radius where the frame turns into the stroke
 #define AMSV_UNIT_HDR_H   17
+// The flame in front of a drying unit's header line, and its distance to it.
+#define AMSV_FLAME_PX     16
+#define AMSV_FLAME_GAP    4
 // Below the last row of a unit, before the next header.
 #define AMSV_UNIT_FOOT    9
 // The width a regular AMS gets: four tiles across.
@@ -63,8 +67,10 @@
 // An external holder with more bays than this (an H3C has nine, one per
 // hotend) shows only the bays that hold something.
 #define AMSV_EXT_ALL_MAX  2
-// Room above an AMS 3H's back row for the frame of its chamber (ams_rack.h).
-#define AMSV_RACK_HDR_EXTRA 4
+// Room between a unit's header and a frame around its bays, the chamber of
+// an AMS 3H (ams_rack.h) or a whole unit that dries: the frame starts 3 px
+// above the tiles, and without this it ran into the 16 px header line.
+#define AMSV_FRAME_HDR_EXTRA 4
 #define AMSV_BODY_TOP     40
 #define AMSV_HEADLINE_H   24
 // The status row: the printer's name, as a chip when there is more than one
@@ -673,18 +679,50 @@ static bool unitHeaderRight(const AmsSlotUnit& unit, char* line, size_t n) {
   const bool with_temp = (unit.dry_target_c > 0);
   if (with_temp && with_time) {
     copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_TIME);
-    snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_target_c, (int)unit.dry_minutes);
+    snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_target_c,
+             unit.dry_minutes / 60, unit.dry_minutes % 60);
   } else if (with_temp) {
     copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_TEMP);
     snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_target_c);
   } else if (with_time) {
+    // Hours and minutes, as the AMS 3H's chamber shows them: "9:29 h" reads
+    // at a glance where "569 min" has to be worked out.
     copyT(dfmt, sizeof(dfmt), STR_AMSV_DRYING_MIN);
-    snprintf(dbuf, sizeof(dbuf), dfmt, (int)unit.dry_minutes);
+    snprintf(dbuf, sizeof(dbuf), dfmt, unit.dry_minutes / 60, unit.dry_minutes % 60);
   } else {
     copyT(dbuf, sizeof(dbuf), STR_AMSV_DRYING);
   }
   snprintf(line, n, "%s%s%s", dbuf, right[0] ? "   " : "", right);
   return true;
+}
+
+// The flame of the AMS 3H's chamber, in front of a drying unit's line. A
+// child of the label, drawn outside it, so it follows the text when a quiet
+// refresh rewrites the line. A unit starting or ending a cycle rebuilds the
+// grid (amsUnitGridSame()), so a line never has to gain or lose it.
+static void addHeaderFlame(lv_obj_t* label) {
+  lv_obj_add_flag(label, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+  lv_obj_t* img = lv_img_create(label);
+  if (!img) return;
+  lv_img_set_src(img, &ICON_FLAME);
+  lv_obj_set_style_img_recolor(img, lv_color_hex(AMSV_COL_WARM), 0);
+  lv_obj_set_style_img_recolor_opa(img, LV_OPA_COVER, 0);
+  const int line_h = lv_font_get_line_height(&lv_font_montserrat_ext_12);
+  lv_obj_set_pos(img, -(AMSV_FLAME_PX + AMSV_FLAME_GAP), (line_h - AMSV_FLAME_PX) / 2);
+}
+
+// A new text for a header line that may carry the flame. The line is right
+// aligned, so a narrower text ("9:59 h" after "10:00 h") moves it and the
+// flame with it, but LVGL redraws only the label's own area on a move: the
+// flame, outside it, would stay where it was and appear a second time where
+// it went. Both places are redrawn here.
+static void setHeaderText(lv_obj_t* label, const char* text) {
+  lv_obj_t* flame = lv_obj_get_child(label, 0);
+  if (flame) lv_obj_invalidate(flame);
+  lv_label_set_text(label, text);
+  if (!flame) return;
+  lv_obj_update_layout(label);
+  lv_obj_invalidate(flame);
 }
 
 // The line above a unit's bays: what it is called on the left, how it feels
@@ -726,12 +764,37 @@ static lv_obj_t* buildUnitHeader(lv_obj_t* parent, const AmsSlotUnit& unit,
     lv_color_hex(dry_here ? AMSV_COL_WARM : AMSV_COL_MUTED), 0);
   lv_obj_set_style_text_font(r, &lv_font_montserrat_ext_12, 0);
   lv_obj_align(r, LV_ALIGN_TOP_RIGHT, -AMSV_MARGIN_R, y);
+  if (dry_here) addHeaderFlame(r);
   return r;
 }
 
 static bool bayShown(const AmsSlotUnit& unit, const AmsSlotTray& tray) {
   if (!unit.is_ext || unit.tray_count <= AMSV_EXT_ALL_MAX) return true;
   return tray.exists || tray.spool_id > 0;
+}
+
+// An AMS 2 Pro or an AMS HT dries all its bays at once. An AMS 3H dries its
+// chamber only and frames that itself (ams_rack.cpp), and an external holder
+// has no dryer.
+static bool unitDriesWhole(const AmsSlotUnit& unit) {
+  return unit.drying && !unit.dryer_mask && !unit.is_ext;
+}
+
+// The amber frame around every bay of a unit that dries, the same frame the
+// AMS 3H draws around its chamber: the bays that sit in the heat together
+// read as one group, not only as a line above them. Built before the tiles,
+// so it lies under them. False when the pool ran out.
+static bool buildUnitDryFrame(const AmsSlotUnit& unit, int top) {
+  int shown = 0;
+  for (uint8_t t = 0; t < unit.tray_count; t++) {
+    if (bayShown(unit, unit.tray[t])) shown++;
+  }
+  if (shown == 0) return true;
+  const int cols = shown < AMSV_COLS_REGULAR ? shown : AMSV_COLS_REGULAR;
+  const int rows = (shown + AMSV_COLS_REGULAR - 1) / AMSV_COLS_REGULAR;
+  const int w = cols * AMSV_TILE_W + (cols - 1) * AMSV_TILE_GAP;
+  const int h = rows * AMSV_TILE_H + (rows - 1) * AMSV_TILE_GAP;
+  return amsDryFrame(s_body, {AMSV_MARGIN, top, w, h}, true) != nullptr;
 }
 
 // The AMS 3H's tiles, built by the same buildTile() as every other bay.
@@ -744,7 +807,7 @@ static lv_obj_t* rackTile(const AmsSlotUnit& unit, const AmsSlotTray& tray,
 // One unit's bays, row by row. Returns the height used, -1 when the pool ran out.
 static int layoutUnitBays(const AmsSlotUnit& unit, int y, int& tiles) {
   if (amsUnitIsRack(unit)) {
-    const int top = y + AMSV_UNIT_HDR_H + AMSV_RACK_HDR_EXTRA;
+    const int top = y + AMSV_UNIT_HDR_H + AMSV_FRAME_HDR_EXTRA;
     const AmsRackArea area = { s_body, AMSV_MARGIN, 480 - AMSV_MARGIN_R, top,
                                AMSV_TILE_H, AMSV_TILE_GAP };
     const int h = amsRackBuild(area, unit, rackTile, tiles);
@@ -753,17 +816,21 @@ static int layoutUnitBays(const AmsSlotUnit& unit, int y, int& tiles) {
   // An external holder with nine inputs wraps onto more rows of four.
   const int cols = AMSV_COLS_REGULAR;
   s_tile_w = AMSV_TILE_W;
+  // Only a framed unit moves its bays down; one at rest keeps its place.
+  const int extra = unitDriesWhole(unit) ? AMSV_FRAME_HDR_EXTRA : 0;
+  const int top   = y + AMSV_UNIT_HDR_H + extra;
+  if (extra && !buildUnitDryFrame(unit, top)) return -1;
   int col = 0, row = 0;
   for (uint8_t t = 0; t < unit.tray_count; t++) {
     if (!bayShown(unit, unit.tray[t])) continue;
     const int x  = AMSV_MARGIN + col * (s_tile_w + AMSV_TILE_GAP);
-    const int ty = y + AMSV_UNIT_HDR_H + row * (AMSV_TILE_H + AMSV_TILE_GAP);
+    const int ty = top + row * (AMSV_TILE_H + AMSV_TILE_GAP);
     if (!buildTile(s_body, unit, unit.tray[t], x, ty)) return -1;
     tiles++;
     if (++col == cols) { col = 0; row++; }
   }
   const int rows = row + (col > 0 ? 1 : 0);
-  return AMSV_UNIT_HDR_H + rows * AMSV_TILE_H + (rows - 1) * AMSV_TILE_GAP;
+  return AMSV_UNIT_HDR_H + extra + rows * AMSV_TILE_H + (rows - 1) * AMSV_TILE_GAP;
 }
 
 static bool printerIsPrinting(const char* st);   // defined behind the grid
@@ -1564,7 +1631,7 @@ static bool updateUnitHeaders(const AmsSlotState& st) {
     lv_obj_t* r = s_unit_right[u];
     if (!r != !line[0]) return false;
     if (!r) continue;
-    lv_label_set_text(r, line);
+    setHeaderText(r, line);
     lv_obj_set_style_text_color(r, lv_color_hex(dry_here ? AMSV_COL_WARM : AMSV_COL_MUTED), 0);
   }
   return true;

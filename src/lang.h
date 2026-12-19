@@ -323,7 +323,7 @@ enum StringID {
   STR_AMSV_ERR_HTTP,
   STR_AMSV_ERR_NET,
   STR_AMSV_ERR_FULL,
-  STR_AMSV_DRYING_TIME,   // "%d C, %d min" - two arguments
+  STR_AMSV_DRYING_TIME,   // "%d C, %d:%02d h" - target, hours, minutes
   STR_AMSV_DRYING_TEMP,   // "%d C" - one argument
   STR_AMSV_JOB,
   STR_AMSV_JOB_PAUSED,
@@ -1091,7 +1091,7 @@ enum StringID {
   STR_AMSD_DRIED_ONE,         // the single-spool answer beside it
   STR_AMSD_BATCH_RUNNING,     // "Saving %d spools ...", count
   STR_AMSD_BATCH_DONE,        // "%d of %d saved", saved and total
-  STR_AMSV_DRYING_MIN,        // "Drying %d min" - a cycle without a target temperature
+  STR_AMSV_DRYING_MIN,        // "Drying %d:%02d h" - hours and minutes left, no target temperature
   STR_AMSV_DRYING,            // "Drying" - neither figure reported
   STR_AMSD_TYPE_CONFLICT,     // "Printer reports %s - ...", the printer's material
   STR_W_SNAPMAKER_HINT,       // what it costs and why it is off

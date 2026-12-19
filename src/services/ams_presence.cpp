@@ -50,8 +50,9 @@ static void noteMiss(int code) {
          (unsigned long)(amsPresenceWaitMs(s_misses) / 60000UL));
 }
 
-void amsPresenceTick() {
+void amsPresenceTick(const AmsPresenceBusy& busy) {
   if (!wifi_ok || !backendHasAmsView()) return;
+  if (amsPresenceYields(busy)) return;
 
   // The view makes the same calls while it is open, and two of them at once
   // would only fight over the socket.

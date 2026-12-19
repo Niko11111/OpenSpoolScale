@@ -66,9 +66,20 @@ static void diffs() {
   now = was;
   now.unit[1].temp_c10 = 246;
   assert(amsStateDiff(was, now) == AMS_DIFF_HEADERS);
+  // A cycle starting frames the unit's bays: the grid is laid out again.
+  // While it runs, the minutes ticking down are the header's business.
   now = was;
   now.unit[0].drying = true;
-  assert(amsStateDiff(was, now) == AMS_DIFF_HEADERS);
+  assert(amsStateDiff(was, now) == AMS_DIFF_GRID);
+  AmsSlotState drying = now;
+  drying.unit[0].dry_minutes = 569;
+  now = drying;
+  now.unit[0].dry_minutes = 568;
+  assert(amsStateDiff(drying, now) == AMS_DIFF_HEADERS);
+  // The cycle ending takes the frame away again.
+  now = drying;
+  now.unit[0].drying = false;
+  assert(amsStateDiff(drying, now) == AMS_DIFF_GRID);
 
   // The printer feeds from another bay: frame and stroke move.
   now = was;

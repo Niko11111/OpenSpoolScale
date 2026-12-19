@@ -95,18 +95,23 @@ static void buildChamberInfo(const AmsRackArea& a, const AmsSlotUnit& u, int x, 
   lv_obj_set_pos(l, x, y0 + block_h - text_h);
 }
 
-// The frame from the first chamber bay to the right edge, around the tiles
-// and the readings. Drawn before the tiles, so it lies under them.
-static void buildChamberFrame(const AmsRackArea& a, const AmsSlotUnit& u, int x0) {
-  lv_obj_t* f = lv_obj_create(a.body);
-  if (!f) return;
+lv_obj_t* amsDryFrame(lv_obj_t* parent, const AmsBayBox& bays, bool drying) {
+  lv_obj_t* f = lv_obj_create(parent);
+  if (!f) return nullptr;
   lv_obj_remove_style_all(f);
-  lv_obj_set_pos(f, x0 - RACK_FRAME_PAD, a.top - RACK_FRAME_PAD);
-  lv_obj_set_size(f, a.right - x0 + RACK_FRAME_PAD, a.tile_h + 2 * RACK_FRAME_PAD);
+  lv_obj_set_pos(f, bays.x - RACK_FRAME_PAD, bays.y - RACK_FRAME_PAD);
+  lv_obj_set_size(f, bays.w + 2 * RACK_FRAME_PAD, bays.h + 2 * RACK_FRAME_PAD);
   lv_obj_set_style_radius(f, RACK_FRAME_R, 0);
-  lv_obj_set_style_border_width(f, u.drying ? 2 : 1, 0);
-  lv_obj_set_style_border_color(f, lv_color_hex(u.drying ? UI_COL_WARN : UI_COL_CAPTION), 0);
+  lv_obj_set_style_border_width(f, drying ? 2 : 1, 0);
+  lv_obj_set_style_border_color(f, lv_color_hex(drying ? UI_COL_WARN : UI_COL_CAPTION), 0);
   lv_obj_clear_flag(f, LV_OBJ_FLAG_CLICKABLE);
+  return f;
+}
+
+// The frame from the first chamber bay to the right edge, around the tiles
+// and the readings. Its right side runs along the area's edge, pad included.
+static void buildChamberFrame(const AmsRackArea& a, const AmsSlotUnit& u, int x0) {
+  amsDryFrame(a.body, {x0, a.top, a.right - x0 - RACK_FRAME_PAD, a.tile_h}, u.drying);
 }
 
 // The chamber's left edge and the right edge of its last bay, or false when
