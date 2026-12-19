@@ -355,8 +355,11 @@ static void tagScanNoTag() {
   if (nfc_miss_streak >= NFC_HEALTHCHECK_AFTER_MISSES) {
     nfc_miss_streak = 0;
     readerWatchdogCheck();
-  } else if (nfcChip() == NFC_CHIP_PN7160 && nfc_miss_streak > 0 &&
+  } else if (!tag_present && nfcChip() == NFC_CHIP_PN7160 && nfc_miss_streak > 0 &&
              nfc_miss_streak % NFC_PN7160_RESTART_AFTER_MISSES == 0) {
+    // Not while a tag is still believed present: its grace period polls every
+    // NFC_POLL_FAST_MS, and the search that is to find it again would be cut
+    // off every few hundred ms. The removal restarts discovery itself.
     nfcHardwareRearm();   // a failure is caught by the watchdog above
   }
 }
