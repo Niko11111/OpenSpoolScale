@@ -355,6 +355,9 @@ static void tagScanNoTag() {
   if (nfc_miss_streak >= NFC_HEALTHCHECK_AFTER_MISSES) {
     nfc_miss_streak = 0;
     readerWatchdogCheck();
+  } else if (nfcChip() == NFC_CHIP_PN7160 && nfc_miss_streak > 0 &&
+             nfc_miss_streak % NFC_PN7160_RESTART_AFTER_MISSES == 0) {
+    nfcHardwareRearm();   // a failure is caught by the watchdog above
   }
 }
 

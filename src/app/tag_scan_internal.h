@@ -49,6 +49,13 @@ constexpr unsigned long NFC_ABSENT_NTAG_MS  = 2500;
 // sits empty. Probe first, and only re-init when the probe fails.
 constexpr int NFC_HEALTHCHECK_AFTER_MISSES = 60;
 
+// A PN7160 that felt another reader's field stops looking and does not start
+// again by itself once that field is gone; only a restart of its discovery
+// does (19.12.2026: a second scale reading a tag next to it, the tag found
+// 24-30 s after the other reader went quiet, which was this watchdog). The
+// restart is the one done after every removal and takes a few ms.
+constexpr int NFC_PN7160_RESTART_AFTER_MISSES = 6;   // 6 polls of 500 ms = 3 s
+
 // Aggregate NFC statistics go to the SD log on this interval, and only when
 // verbose logging is on. Per-event lines stay on Serial.
 constexpr unsigned long NFC_STATS_LOG_INTERVAL_MS = 300000;
