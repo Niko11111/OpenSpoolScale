@@ -32,6 +32,14 @@ struct AmsRackArea {
   int       gap;
 };
 
+// The frame around the bays that dry together, under the tiles, so it is
+// built before them: amber and two pixels while a cycle runs, a thin caption
+// line otherwise. The box is the bays' own; the frame keeps a few pixels off
+// it. The AMS 3H draws it around its chamber, the AMS view around a whole
+// AMS 2 Pro or AMS HT while it dries. nullptr when the pool ran out.
+struct AmsBayBox { int x, y, w, h; };
+lv_obj_t* amsDryFrame(lv_obj_t* parent, const AmsBayBox& bays, bool drying);
+
 // Whether a unit is drawn as a rack rather than as one row of bays.
 bool amsUnitIsRack(const AmsSlotUnit& unit);
 

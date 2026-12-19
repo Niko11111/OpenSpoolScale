@@ -581,9 +581,9 @@ const char* const STRINGS[][3] = {
   { "Zu wenig Speicher für alle Fächer",
     "Not enough memory for every bay",
     "Mémoire insuffisante pour tous les bacs" },  // STR_AMSV_ERR_FULL
-  { "Trocknet %d °C, %d min",
-    "Drying %d °C, %d min",
-    "Séchage %d °C, %d min" },  // STR_AMSV_DRYING_TIME
+  { "Trocknet %d °C, %d:%02d h",
+    "Drying %d °C, %d:%02d h",
+    "Séchage %d °C, %d:%02d h" },  // STR_AMSV_DRYING_TIME
   { "Trocknet %d °C",
     "Drying %d °C",
     "Séchage %d °C" },  // STR_AMSV_DRYING_TEMP
@@ -2378,9 +2378,9 @@ const char* const STRINGS[][3] = {
   { "%d Spulen werden gespeichert ...",
     "Saving %d spools ...",
     "Sauvegarde de %d bobines ..." },  // STR_AMSD_BATCH_RUNNING
-  { "%d von %d gespeichert", "%d of %d saved", "%d sur %d sauvées" },  // STR_AMSD_BATCH_DONE
-  { "Trocknet %d min",       "Drying %d min",  "Séchage %d min" },  // STR_AMSV_DRYING_MIN
-  { "Trocknet",              "Drying",         "Séchage" },  // STR_AMSV_DRYING
+  { "%d von %d gespeichert", "%d of %d saved",   "%d sur %d sauvées" },  // STR_AMSD_BATCH_DONE
+  { "Trocknet %d:%02d h",    "Drying %d:%02d h", "Séchage %d:%02d h" },  // STR_AMSV_DRYING_MIN
+  { "Trocknet",              "Drying",           "Séchage" },  // STR_AMSV_DRYING
   { "Drucker meldet %s - Zuordnung im Backend prüfen",
     "Printer reports %s - check the assignment in the backend",
     "Imprimante : %s - vérifier l'affectation" },  // STR_AMSD_TYPE_CONFLICT

@@ -549,6 +549,16 @@ static void amsMainAssignRun() {
   }
 }
 
+// What the AMS presence check yields to: a spool being read and looked up.
+static AmsPresenceBusy amsPresenceBusyNow() {
+  AmsPresenceBusy b;
+  b.tag_waiting        = g_tag_ready;
+  b.lookup_running     = lookupScanBusy();
+  b.list_loading       = backendListBusy();
+  b.since_tag_shown_ms = g_tag_shown_ms ? (uint32_t)(millis() - g_tag_shown_ms) : UINT32_MAX;
+  return b;
+}
+
 void appLoop() {
   // Overwritten every pass, so a crumb from a marked section only stands while
   // that section runs. Three stores and a short copy into RTC memory.
@@ -1248,7 +1258,7 @@ void appLoop() {
   perfSection("ams");
   amsDetailBatchTick();
   amsPickTick();
-  amsPresenceTick();
+  amsPresenceTick(amsPresenceBusyNow());
   // Watches the reader for the tag on the other flange while its question
   // stands. It has to run every pass, not only when something happened: the
   // countdown is what it is mostly doing.
